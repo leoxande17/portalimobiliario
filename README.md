@@ -1,0 +1,45 @@
+# Portal Imobiliário
+
+Plataforma multi-tenant: imobiliárias anunciam imóveis para venda e locação, cada uma no seu próprio domínio.
+
+## Como funciona
+- `middleware.ts` lê o `Host`. Hosts em `PLATFORM_HOSTS` mostram a plataforma; qualquer outro é reescrito para `/s/[host]/...`.
+- `lib/tenant.ts` busca o tenant em `tenant_domains`. Todas as consultas filtram por `tenant_id` e as tabelas têm RLS.
+- `app/s/[host]` = site público da imobiliária (listagem, filtros, página do imóvel, leads). `app/admin` = painel (a construir).
+
+## Rodando
+1. Crie um projeto no Supabase e rode, no SQL Editor, `migrations/0001_init.sql`, `0002_storage.sql`, `0003_dominios_equipe.sql` e `seed.sql`, nessa ordem.
+2. `cp .env.example .env.local` e preencha URL e anon key.
+3. `npm install && npm run dev`
+4. Abra `http://acme.localhost:3000` (tenant de demonstração). `http://localhost:3000` é a plataforma.
+5. Painel: crie um usuário em Supabase > Authentication e vincule-o à imobiliária de demonstração:
+   ```sql
+   insert into memberships (user_id, tenant_id, papel)
+   select u.id, t.id, 'admin' from auth.users u, tenants t
+   where u.email = 'SEU@EMAIL' and t.slug = 'acme';
+   ```
+   Depois entre em `http://localhost:3000/admin`.
+
+## Painel (`/admin`)
+- **Imóveis e contatos:** todos os usuários. As fotos são reduzidas no navegador (1600 px, WebP) e enviadas direto ao Storage. Salve o imóvel antes de adicionar fotos.
+- **Marca, Domínios e Equipe:** só administradores. Configure `SUPABASE_SERVICE_ROLE_KEY` (somente servidor) para verificar domínios e gerenciar a equipe.
+- **Convites:** no Supabase, em Authentication > Email Templates > Invite user, troque o link por
+  `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite` e defina o Site URL como o domínio da plataforma.
+  Quem aceita o convite cai em `/admin/conta` para criar a senha.
+
+## Domínios
+Cada domínio é cadastrado no painel, aponta por CNAME (ou A, para domínio raiz) e só resolve o site depois de verificado por DNS. O domínio **principal** é usado nos links canônicos e no sitemap. Se o cliente usa Cloudflare com proxy, o CNAME não aparece na verificação: use “somente DNS” até verificar.
+Com `VERCEL_TOKEN` e `VERCEL_PROJECT_ID`, o domínio também é cadastrado e removido automaticamente no projeto da Vercel.
+
+## SEO
+Cada domínio serve o próprio `/sitemap.xml` e `/robots.txt`, com canonical e Open Graph, e dados estruturados (JSON-LD): `RealEstateAgent` no site e `RealEstateListing` em cada imóvel. Valide páginas de imóvel no Teste de Resultados Ricos do Google.
+
+## Domínio próprio em produção (Vercel)
+1. Adicione o domínio do cliente ao projeto (Vercel Domains API) e registre em `tenant_domains`.
+2. O cliente aponta um CNAME para `cname.vercel-dns.com` (ou A para o IP indicado). O SSL é emitido automaticamente.
+3. Marque `verificado = true` após a verificação.
+
+## Próximos passos
+1. Redirecionar domínios não principais (ex.: www) para o principal.
+2. Páginas de listagem por bairro/cidade (SEO local) e paginação.
+3. Reordenar fotos, importação via XML/CRMs e cobrança (Asaas/Stripe).
