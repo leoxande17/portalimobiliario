@@ -28,7 +28,7 @@ export default async function Listagem({ params, searchParams }: { params: Promi
 
   return (
     <>
-      <form className="filtros" method="get">
+      <form className="filtros" method="get" key={JSON.stringify(f)}>
         <select name="finalidade" defaultValue={f.finalidade ?? ""}>
           <option value="">Venda e locação</option>
           <option value="venda">Venda</option>

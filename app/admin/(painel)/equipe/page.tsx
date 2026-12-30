@@ -1,4 +1,5 @@
 import { exigirAdmin } from "@/lib/admin";
+import BotaoConfirmar from "@/lib/BotaoConfirmar";
 import { serviceClient } from "@/lib/supabase/admin";
 import { convidarMembro, removerMembro } from "./actions";
 
@@ -37,7 +38,7 @@ export default async function Equipe({ searchParams }: { searchParams: Promise<{
             <tr key={m.user_id}>
               <td>{m.email}</td>
               <td>{m.papel === "admin" ? "Administrador" : "Corretor"}</td>
-              <td>{m.user_id !== user.id && <form action={removerMembro}><input type="hidden" name="user_id" value={m.user_id} /><button className="meta" style={{ background: "none", border: 0, cursor: "pointer", color: "#a32" }}>Remover</button></form>}</td>
+              <td>{m.user_id !== user.id && <form action={removerMembro}><input type="hidden" name="user_id" value={m.user_id} /><BotaoConfirmar rotulo="Remover" /></form>}</td>
             </tr>
           ))}
         </tbody>

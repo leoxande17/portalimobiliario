@@ -12,6 +12,7 @@ export async function middleware(req: NextRequest) {
 
   // Plataforma: só renova a sessão do Supabase nas rotas do painel
   if (PLATFORM_HOSTS.includes(host)) {
+    if (path.startsWith("/s/")) return NextResponse.rewrite(new URL("/_nao_encontrado", req.url));
     let res = NextResponse.next({ request: req });
     if (path.startsWith("/admin")) {
       const sb = createServerClient(

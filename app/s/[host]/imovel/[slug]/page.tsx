@@ -6,7 +6,7 @@ import { getTenantByHost } from "@/lib/tenant";
 import { brl, finalidadeLabel } from "@/lib/format";
 import { baseUrl } from "@/lib/site";
 import JsonLd from "@/lib/JsonLd";
-import { enviarLead } from "./actions";
+import FormContato from "./FormContato";
 
 type P = { params: Promise<{ host: string; slug: string }> };
 
@@ -79,15 +79,7 @@ export default async function Imovel({ params }: P) {
       <aside className="lead">
         <div className="preco" style={{ fontSize: "1.6rem" }}>{brl(imovel.preco)}{imovel.finalidade === "locacao" && "/mês"}</div>
         {wa && <a className="btn" href={wa}>Chamar no WhatsApp</a>}
-        <form action={enviarLead} className="lead">
-          <input type="hidden" name="tenant_id" value={tenant.id} />
-          <input type="hidden" name="property_id" value={imovel.id} />
-          <input className="campo" name="nome" placeholder="Seu nome" required />
-          <input className="campo" name="telefone" placeholder="Telefone" required />
-          <input className="campo" name="email" type="email" placeholder="E-mail (opcional)" />
-          <textarea className="campo" name="mensagem" rows={3} placeholder="Mensagem" />
-          <button className="btn">Enviar contato</button>
-        </form>
+        <FormContato tenantId={tenant.id} propertyId={imovel.id} />
       </aside>
     </article>
   );

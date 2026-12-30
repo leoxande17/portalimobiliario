@@ -8,7 +8,7 @@ Plataforma multi-tenant: imobiliárias anunciam imóveis para venda e locação,
 - `app/s/[host]` = site público da imobiliária (listagem, filtros, página do imóvel, leads). `app/admin` = painel (a construir).
 
 ## Rodando
-1. Crie um projeto no Supabase e rode, no SQL Editor, `migrations/0001_init.sql`, `0002_storage.sql`, `0003_dominios_equipe.sql` e `seed.sql`, nessa ordem.
+1. Crie um projeto no Supabase e rode, no SQL Editor, `migrations/0001_init.sql`, `0002_storage.sql`, `0003_dominios_equipe.sql`, `0004_fotos_mesmo_tenant.sql`, `0005_correcoes_qa.sql` e `seed.sql`, nessa ordem.
 2. `cp .env.example .env.local` e preencha URL e anon key.
 3. `npm install && npm run dev`
 4. Abra `http://acme.localhost:3000` (tenant de demonstração). `http://localhost:3000` é a plataforma.
@@ -38,6 +38,9 @@ Cada domínio serve o próprio `/sitemap.xml` e `/robots.txt`, com canonical e O
 1. Adicione o domínio do cliente ao projeto (Vercel Domains API) e registre em `tenant_domains`.
 2. O cliente aponta um CNAME para `cname.vercel-dns.com` (ou A para o IP indicado). O SSL é emitido automaticamente.
 3. Marque `verificado = true` após a verificação.
+
+## QA
+Roteiro exploratório de ponta a ponta e ambiente local em `.claude/skills/qa-exploratorio/`.
 
 ## Próximos passos
 1. Redirecionar domínios não principais (ex.: www) para o principal.

@@ -33,8 +33,12 @@ export async function verificarDominio(formData: FormData) {
   const alvo = (process.env.CNAME_TARGET ?? "cname.vercel-dns.com").toLowerCase();
   const ip = process.env.A_TARGET ?? "76.76.21.21";
   let ok = false;
-  try { ok = (await resolveCname(dominio)).some((c) => c.replace(/\.$/, "").toLowerCase() === alvo); } catch {}
-  if (!ok) { try { ok = (await resolve4(dominio)).includes(ip); } catch {} }
+  // A Vercel também recomenda um CNAME por projeto (xxxx.vercel-dns-017.com) e IPs novos
+  const naVercel = alvo.endsWith(".vercel-dns.com");
+  const cnameAceito = (c: string) => c === alvo || (naVercel && /\.vercel-dns(-\d+)?\.com$/.test(c));
+  const ips = naVercel ? [ip, "76.76.21.21", "216.198.79.1", "216.198.79.65", "64.29.17.1"] : [ip];
+  try { ok = (await resolveCname(dominio)).some((c) => cnameAceito(c.replace(/\.$/, "").toLowerCase())); } catch {}
+  if (!ok) { try { ok = (await resolve4(dominio)).some((r) => ips.includes(r)); } catch {} }
   if (!ok) volta("erro=dns");
 
   const svc = serviceClient();

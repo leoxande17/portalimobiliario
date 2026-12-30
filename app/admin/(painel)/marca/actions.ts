@@ -8,11 +8,13 @@ export async function salvarMarca(formData: FormData) {
   const { supabase, tenant } = await exigirAdmin();
   const texto = (k: string) => String(formData.get(k) ?? "").trim();
   const cor = texto("cor_primaria");
+  let fone = texto("whatsapp").replace(/\D/g, "");
+  if (fone.length === 10 || fone.length === 11) fone = `55${fone}`; // DDD + número: acrescenta o Brasil
 
   const campos: Record<string, string | null> = {
     nome: texto("nome") || tenant.nome,
     cor_primaria: /^#[0-9a-fA-F]{6}$/.test(cor) ? cor : "#1f4e3d",
-    whatsapp: texto("whatsapp").replace(/\D/g, "") || null,
+    whatsapp: fone || null,
     email_contato: texto("email_contato") || null,
   };
 

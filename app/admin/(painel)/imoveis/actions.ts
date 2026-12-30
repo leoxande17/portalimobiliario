@@ -26,15 +26,16 @@ export async function salvarImovel(formData: FormData) {
 
   let propId = id;
   if (id) {
-    await supabase.from("properties").update(dados).eq("id", id).eq("tenant_id", tenant.id);
+    const { error } = await supabase.from("properties").update(dados).eq("id", id).eq("tenant_id", tenant.id);
+    if (error) redirect(`/admin/imoveis/${id}?erro=salvar`);
   } else {
     const slug = `${slugify(dados.titulo)}-${randomUUID().slice(0, 4)}`;
     const { data } = await supabase.from("properties").insert({ ...dados, tenant_id: tenant.id, slug }).select("id").single();
-    if (!data) redirect("/admin?erro=salvar");
+    if (!data) redirect("/admin/imoveis/novo?erro=salvar");
     propId = data.id;
   }
   revalidatePath("/admin");
-  redirect(`/admin/imoveis/${propId}`);
+  redirect(`/admin/imoveis/${propId}?ok=1`);
 }
 
 // Chamada pelo navegador depois do upload direto para o Storage

@@ -1,4 +1,5 @@
 import { exigirAdmin } from "@/lib/admin";
+import BotaoConfirmar from "@/lib/BotaoConfirmar";
 import { adicionarDominio, removerDominio, tornarPrincipal, verificarDominio } from "./actions";
 
 const msgs: Record<string, string> = {
@@ -41,7 +42,7 @@ export default async function Dominios({ searchParams }: { searchParams: Promise
                 <td style={{ display: "flex", gap: 12 }}>
                   {!d.verificado && <form action={verificarDominio}><input type="hidden" name="dominio" value={d.domain} /><button className="btn">Verificar</button></form>}
                   {d.verificado && !d.principal && <form action={tornarPrincipal}><input type="hidden" name="dominio" value={d.domain} /><button className="meta" style={{ background: "none", border: 0, cursor: "pointer" }}>Tornar principal</button></form>}
-                  <form action={removerDominio}><input type="hidden" name="dominio" value={d.domain} /><button className="meta" style={{ background: "none", border: 0, cursor: "pointer", color: "#a32" }}>Remover</button></form>
+                  <form action={removerDominio}><input type="hidden" name="dominio" value={d.domain} /><BotaoConfirmar rotulo="Remover" /></form>
                 </td>
               </tr>
             ))}

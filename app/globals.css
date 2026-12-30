@@ -31,3 +31,12 @@ header.topo nav { display: flex; gap: 20px; }
 .form-imovel label { display: grid; gap: 4px; font-size: .9rem; color: var(--suave); }
 .form-imovel .full { grid-column: 1 / -1; }
 @media (max-width: 700px) { .form-imovel { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 700px) {
+  header.topo .wrap { flex-wrap: wrap; height: auto; padding-top: 12px; padding-bottom: 12px; gap: 8px; }
+  header.topo nav { flex-wrap: wrap; gap: 8px 16px; }
+  .tabela { display: block; overflow-x: auto; }
+  .filtros > * { flex: 1 1 140px; min-width: 0; }
+}
+.form-imovel > * { min-width: 0; }
+.form-imovel .campo { width: 100%; min-width: 0; }
+@media (max-width: 700px) { .form-imovel { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

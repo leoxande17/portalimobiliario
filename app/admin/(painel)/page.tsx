@@ -2,7 +2,8 @@ import Link from "next/link";
 import { getContext } from "@/lib/admin";
 import { brl, finalidadeLabel } from "@/lib/format";
 
-export default async function Imoveis() {
+export default async function Imoveis({ searchParams }: { searchParams: Promise<{ erro?: string }> }) {
+  const { erro } = await searchParams;
   const { supabase, tenant } = await getContext();
   const { data: imoveis } = await supabase
     .from("properties").select("id,titulo,finalidade,tipo,status,preco,bairro,cidade")
@@ -10,6 +11,7 @@ export default async function Imoveis() {
 
   return (
     <>
+      {erro === "permissao" && <p role="alert" style={{ color: "#a32" }}>Você não tem permissão para acessar essa tela.</p>}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "28px 0" }}>
         <h1 style={{ margin: 0 }}>Imóveis</h1>
         <Link href="/admin/imoveis/novo" className="btn">Cadastrar imóvel</Link>
