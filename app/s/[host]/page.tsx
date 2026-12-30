@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import { getTenantByHost } from "@/lib/tenant";
-import { brl } from "@/lib/format";
+import { brl, finalidadeLabel, qtd, tipoLabel } from "@/lib/format";
 
 type SP = Record<string, string | undefined>;
 
@@ -16,7 +16,7 @@ export default async function Listagem({ params, searchParams }: { params: Promi
 
   let q = supabase
     .from("properties")
-    .select("id,slug,titulo,finalidade,tipo,preco,quartos,vagas,area_m2,bairro,cidade,property_images(url,ordem)")
+    .select("id,slug,titulo,finalidade,tipo,preco,quartos,vagas,area_m2,bairro,cidade,property_images(url,ordem)", { count: "exact" })
     .eq("tenant_id", tenant.id).eq("status", "publicado")
     .order("created_at", { ascending: false }).limit(24);
   if (f.finalidade) q = q.eq("finalidade", f.finalidade);
@@ -24,37 +24,56 @@ export default async function Listagem({ params, searchParams }: { params: Promi
   if (f.quartos) q = q.gte("quartos", Number(f.quartos));
   if (f.bairro) q = q.ilike("bairro", `%${f.bairro}%`);
   if (f.max) q = q.lte("preco", Number(f.max));
-  const { data: imoveis } = await q;
+  const { data: imoveis, count } = await q;
+  const filtrando = Object.values(f).some(Boolean);
+  const total = count ?? imoveis?.length ?? 0;
 
   return (
     <>
-      <form className="filtros" method="get" key={JSON.stringify(f)}>
-        <select name="finalidade" defaultValue={f.finalidade ?? ""}>
-          <option value="">Venda e locação</option>
-          <option value="venda">Venda</option>
-          <option value="locacao">Locação</option>
-        </select>
-        <select name="tipo" defaultValue={f.tipo ?? ""}>
-          <option value="">Todos os tipos</option>
-          {["apartamento", "casa", "terreno", "comercial", "rural"].map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <input name="bairro" placeholder="Bairro" defaultValue={f.bairro} />
-        <input name="quartos" type="number" min={1} placeholder="Quartos (mín.)" defaultValue={f.quartos} />
-        <input name="max" type="number" min={0} placeholder="Preço máximo" defaultValue={f.max} />
+      <form className="filtros" method="get" key={JSON.stringify(f)} role="search" aria-label="Buscar imóveis">
+        <label><span className="oculto">Finalidade</span>
+          <select name="finalidade" defaultValue={f.finalidade ?? ""}>
+            <option value="">Comprar ou alugar</option>
+            <option value="venda">Comprar</option>
+            <option value="locacao">Alugar</option>
+          </select>
+        </label>
+        <label><span className="oculto">Tipo de imóvel</span>
+          <select name="tipo" defaultValue={f.tipo ?? ""}>
+            <option value="">Todos os tipos</option>
+            {Object.entries(tipoLabel).map(([v, nome]) => <option key={v} value={v}>{nome}</option>)}
+          </select>
+        </label>
+        <label><span className="oculto">Bairro</span><input name="bairro" placeholder="Bairro" defaultValue={f.bairro} /></label>
+        <label><span className="oculto">Quartos (mínimo)</span><input name="quartos" type="number" min={1} inputMode="numeric" placeholder="Quartos (mín.)" defaultValue={f.quartos} /></label>
+        <label><span className="oculto">Preço máximo em reais</span><input name="max" type="number" min={0} inputMode="numeric" placeholder="Preço máximo (R$)" defaultValue={f.max} /></label>
         <button className="btn">Buscar</button>
       </form>
 
-      {!imoveis?.length ? <p className="meta">Nenhum imóvel encontrado. Tente ampliar os filtros.</p> : (
+      <div className="resumo" aria-live="polite">
+        <span>{total === 0 ? "Nenhum imóvel encontrado" : total === 1 ? "1 imóvel encontrado" : `${total} imóveis encontrados`}</span>
+        {filtrando && <Link href="/">Limpar filtros</Link>}
+      </div>
+
+      {!imoveis?.length ? (
+        <p className="meta" style={{ paddingBottom: 48 }}>
+          {filtrando ? "Tente ampliar a busca ou limpar os filtros." : "Ainda não há imóveis publicados. Volte em breve."}
+        </p>
+      ) : (
         <div className="grade">
           {imoveis.map((i) => {
             const foto = [...(i.property_images ?? [])].sort((a, b) => a.ordem - b.ordem)[0]?.url;
+            const detalhes = [qtd(i.quartos, "quarto", "quartos"), qtd(i.vagas, "vaga", "vagas"), i.area_m2 ? `${i.area_m2} m²` : ""].filter(Boolean).join(" · ");
             return (
               <Link key={i.id} href={`/imovel/${i.slug}`} className="item">
-                <div className="foto">{foto && <img src={foto} alt="" loading="lazy" />}</div>
+                <div className="foto">
+                  {foto ? <img src={foto} alt="" loading="lazy" /> : <div className="sem-foto">Sem foto</div>}
+                  <span className="selo">{i.finalidade === "locacao" ? "Aluguel" : finalidadeLabel.venda}</span>
+                </div>
                 <h3>{i.titulo}</h3>
                 <div className="preco">{brl(i.preco)}{i.finalidade === "locacao" && "/mês"}</div>
-                <div className="meta">{[i.bairro, i.cidade].filter(Boolean).join(", ")}</div>
-                <div className="meta">{[i.quartos && `${i.quartos} quartos`, i.vagas && `${i.vagas} vagas`, i.area_m2 && `${i.area_m2} m²`].filter(Boolean).join(" · ")}</div>
+                <div className="meta">{[tipoLabel[i.tipo as keyof typeof tipoLabel], [i.bairro, i.cidade].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</div>
+                {detalhes && <div className="meta">{detalhes}</div>}
               </Link>
             );
           })}

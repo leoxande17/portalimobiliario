@@ -1,13 +1,18 @@
 import { exigirAdmin } from "@/lib/admin";
+import BotaoEnviar from "@/lib/BotaoEnviar";
+import Aviso from "@/lib/Aviso";
+import type { Metadata } from "next";
 import BotaoConfirmar from "@/lib/BotaoConfirmar";
 import { adicionarDominio, removerDominio, tornarPrincipal, verificarDominio } from "./actions";
+
+export const metadata: Metadata = { title: "Domínios" };
 
 const msgs: Record<string, string> = {
   "ok=adicionado": "Domínio cadastrado. Configure o DNS e clique em Verificar.",
   "ok=verificado": "Domínio verificado. Já está no ar.",
   "ok=principal": "Domínio principal atualizado.",
   "ok=removido": "Domínio removido.",
-  "erro=invalido": "Domínio inválido.",
+  "erro=invalido": "Domínio inválido. Use um domínio seu, como www.suaimobiliaria.com.br (endereços da plataforma não podem ser cadastrados).",
   "erro=existe": "Este domínio já está cadastrado.",
   "erro=dns": "O DNS ainda não aponta para a plataforma. A propagação pode levar de minutos a algumas horas.",
 };
@@ -22,26 +27,30 @@ export default async function Dominios({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <h1 style={{ margin: "28px 0" }}>Domínios</h1>
-      {aviso && <p role={sp.erro ? "alert" : "status"} style={{ color: sp.erro ? "#a32" : undefined }}>{aviso}</p>}
+      <div className="titulo-tela"><h1>Domínios</h1></div>
+      {aviso && <Aviso tipo={sp.erro ? "erro" : "ok"}>{aviso}</Aviso>}
 
       <form action={adicionarDominio} style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-        <input className="campo" name="dominio" placeholder="www.suaimobiliaria.com.br" required style={{ minWidth: 280 }} />
-        <button className="btn">Adicionar domínio</button>
+        <label className="oculto" htmlFor="dominio">Domínio</label><input id="dominio" className="campo" name="dominio" placeholder="www.suaimobiliaria.com.br" required style={{ minWidth: 280, flex: "1 1 260px" }} />
+        <BotaoEnviar enviando="Adicionando…">Adicionar domínio</BotaoEnviar>
       </form>
-      <p className="meta">No painel do seu provedor de domínio, crie um registro <b>CNAME</b> apontando para <code>{cname}</code>. Para domínio raiz (sem www), use um registro <b>A</b> com o valor <code>{ip}</code>. Depois clique em Verificar.</p>
+      <ol className="meta" style={{ paddingLeft: 20 }}>
+        <li>Cadastre o endereço acima.</li>
+        <li>No painel onde você comprou o domínio, crie um registro <b>CNAME</b> apontando para <code>{cname}</code>. Para o domínio sem www, use um registro <b>A</b> com o valor <code>{ip}</code>.</li>
+        <li>Volte aqui e clique em <b>Verificar</b>. A propagação do DNS pode levar algumas horas.</li>
+      </ol>
 
       {!dominios?.length ? <p className="meta">Nenhum domínio cadastrado.</p> : (
-        <table className="tabela">
+        <table className="tabela cartoes">
           <thead><tr><th>Domínio</th><th>Situação</th><th></th></tr></thead>
           <tbody>
             {dominios.map((d) => (
               <tr key={d.domain}>
-                <td>{d.domain}</td>
-                <td>{d.verificado ? (d.principal ? "Verificado · principal" : "Verificado") : "Aguardando DNS"}</td>
-                <td style={{ display: "flex", gap: 12 }}>
+                <td><b>{d.domain}</b></td>
+                <td>{d.verificado ? <span className="selo selo-publicado">{d.principal ? "No ar · principal" : "No ar"}</span> : <span className="selo selo-rascunho">Aguardando DNS</span>}</td>
+                <td style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
                   {!d.verificado && <form action={verificarDominio}><input type="hidden" name="dominio" value={d.domain} /><button className="btn">Verificar</button></form>}
-                  {d.verificado && !d.principal && <form action={tornarPrincipal}><input type="hidden" name="dominio" value={d.domain} /><button className="meta" style={{ background: "none", border: 0, cursor: "pointer" }}>Tornar principal</button></form>}
+                  {d.verificado && !d.principal && <form action={tornarPrincipal}><input type="hidden" name="dominio" value={d.domain} /><button className="link-discreto">Tornar principal</button></form>}
                   <form action={removerDominio}><input type="hidden" name="dominio" value={d.domain} /><BotaoConfirmar rotulo="Remover" /></form>
                 </td>
               </tr>

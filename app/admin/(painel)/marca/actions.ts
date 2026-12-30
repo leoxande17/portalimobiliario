@@ -20,8 +20,10 @@ export async function salvarMarca(formData: FormData) {
 
   const logo = formData.get("logo");
   if (logo instanceof File && logo.size > 0) {
-    if (logo.size > 2 * 1024 * 1024 || !logo.type.startsWith("image/")) redirect("/admin/marca?erro=logo");
-    const ext = (logo.name.split(".").pop() ?? "png").toLowerCase();
+    // Só PNG, JPG ou WebP (SVG pode carregar script). A extensão vem do tipo, não do nome do arquivo.
+    const tipos: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+    const ext = tipos[logo.type];
+    if (logo.size > 2 * 1024 * 1024 || !ext) redirect("/admin/marca?erro=logo");
     const path = `${tenant.id}/marca/${randomUUID()}.${ext}`;
     const { error } = await supabase.storage.from("imoveis").upload(path, logo, { contentType: logo.type });
     if (error) redirect("/admin/marca?erro=logo");

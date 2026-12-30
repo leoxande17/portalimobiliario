@@ -12,6 +12,7 @@ http.createServer(async(req,res)=>{
  if(p==="/tpl/invite.html")return res.end('<a href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite">aceitar</a>');
  if(p.startsWith("/rest/v1"))return proxy(req,res,3001,req.url.slice(8));
  if(p.startsWith("/auth/v1"))return proxy(req,res,9999,req.url.slice(8));
+ if(p==="/verify")return proxy(req,res,9999,req.url); // link de recuperação de senha do Auth local sai sem /auth/v1
  const token=(req.headers.authorization||"").replace("Bearer ","");
  try{
   if(p.startsWith("/storage/v1/object/public/")){const f=path.join("files",decodeURIComponent(p.split("/public/")[1]));if(!fs.existsSync(f)){res.writeHead(404);return res.end();}res.writeHead(200,{"content-type":"image/webp"});return res.end(fs.readFileSync(f));}

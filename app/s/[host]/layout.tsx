@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { getTenantByHost } from "@/lib/tenant";
 import { baseUrl } from "@/lib/site";
 import JsonLd from "@/lib/JsonLd";
+import { foneBR, waLink } from "@/lib/format";
 
 type Params = { params: Promise<{ host: string }> };
 
@@ -43,6 +44,15 @@ export default async function TenantLayout({ children, params }: { children: Rea
         </div>
       </header>
       <main className="wrap">{children}</main>
+      <footer className="rodape">
+        <div className="wrap">
+          <span>© {new Date().getFullYear()} {tenant.nome}</span>
+          <span style={{ display: "flex", flexWrap: "wrap", gap: "8px 20px" }}>
+            {waLink(tenant.whatsapp) && <a href={waLink(tenant.whatsapp)!}>WhatsApp {foneBR(tenant.whatsapp)}</a>}
+            {tenant.email_contato && <a href={`mailto:${tenant.email_contato}`}>{tenant.email_contato}</a>}
+          </span>
+        </div>
+      </footer>
     </div>
   );
 }

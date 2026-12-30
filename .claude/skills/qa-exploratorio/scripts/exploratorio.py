@@ -9,6 +9,10 @@ DB = os.getenv("QA_PSQL", "psql -h /tmp -p 5433 -U postgres")
 res = []
 
 def sql(q): return subprocess.run(DB.split() + ["-Atc", q], capture_output=True, text=True).stdout.strip()
+def sql_erro(q):  # devolve a mensagem de erro do banco ("" se o comando passou)
+    r = subprocess.run(DB.split() + ["-Atc", q], capture_output=True, text=True); return r.stderr.strip() if (r.returncode or "ERROR" in r.stderr) else ""
+ANON = os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "")
+API = os.getenv("NEXT_PUBLIC_SUPABASE_URL", "http://localhost:54321")
 
 def caso(nome):
     def deco(fn):
@@ -26,7 +30,9 @@ open("/tmp/foto.svg", "w").write('<svg xmlns="http://www.w3.org/2000/svg"/>')
 with open("/tmp/quebrada.jpg", "wb") as f: f.write(b"isto nao e uma imagem")
 
 with sync_playwright() as p:
-    br = p.chromium.launch()
+    # QA_CHROMIUM: binário próprio quando o Playwright não consegue baixar o Chromium (ex.: rede restrita)
+    exe = os.getenv("QA_CHROMIUM")
+    br = p.chromium.launch(executable_path=exe, args=["--no-sandbox", "--no-zygote", "--disable-gpu"]) if exe else p.chromium.launch()
     ctx = br.new_context(viewport={"width": 1280, "height": 900}); ctx.set_default_timeout(6000)
     pg = ctx.new_page(); erros_js = []
     pg.on("pageerror", lambda e: erros_js.append(str(e)[:150]))
@@ -52,11 +58,42 @@ with sync_playwright() as p:
         pg.get_by_role("button", name="Enviar contato").click(); espera(pg)
         assert sql("select count(*) from leads where nome='Maria QA'") == "1", "lead não gravado"
         tem(pg, "enviado")
+    @caso("segurança: contato com campo-isca não é gravado")
+    def _():
+        pg.goto(SITE + "/imovel/apto-centro-2q"); pg.fill("input[name=nome]", "Robo QA"); pg.fill("input[name=telefone]", "43911112222")
+        pg.evaluate("document.querySelector('input[name=site]').value='http://spam.example'")
+        pg.get_by_role("button", name="Enviar contato").click(); espera(pg); tem(pg, "enviado")
+        assert sql("select count(*) from leads where nome='Robo QA'") == "0", "lead de robô foi gravado"
+    @caso("segurança: contato vai para a imobiliária do site, mesmo trocando o formulário")
+    def _():
+        pg.goto(SITE + "/imovel/apto-centro-2q"); pg.fill("input[name=nome]", "Troca QA"); pg.fill("input[name=telefone]", "43933334444")
+        pg.evaluate("document.querySelector('input[name=tenant_id]').value='00000000-0000-0000-0000-000000000001'")
+        pg.get_by_role("button", name="Enviar contato").click(); espera(pg)
+        assert sql("select t.slug from leads l join tenants t on t.id=l.tenant_id where l.nome='Troca QA'") == "acme", "lead foi para outro lugar"
+    @caso("segurança: banco recusa contato para imóvel não publicado e textos enormes")
+    def _():
+        rasc = sql("insert into properties(tenant_id,titulo,slug,finalidade,tipo,preco,status) select id,'Rascunho QA','rascunho-qa','venda','casa',1,'rascunho' from tenants where slug='acme' returning id").split()[0]
+        base = "set role anon; insert into leads(tenant_id,property_id,nome,telefone) select id, {p}, {n}, '43999990000' from tenants where slug='acme'"
+        assert "row-level security" in sql_erro(base.format(p=f"'{rasc}'", n="'X'")), "aceitou lead de rascunho"
+        assert "leads_nome_tam" in sql_erro(base.format(p="null", n="repeat('a',500)")), "aceitou nome enorme"
+        sql("delete from properties where slug='rascunho-qa'")
     @caso("público: imóvel inexistente, sitemap e robots")
     def _():
         assert pg.goto(SITE + "/imovel/nao-existe").status == 404
         assert "apto-centro-2q" in pg.request.get("http://localhost:3000/sitemap.xml", headers={"Host": "acme.localhost:3000"}).text()
         assert "Sitemap:" in pg.request.get("http://localhost:3000/robots.txt", headers={"Host": "acme.localhost:3000"}).text()
+
+    @caso("público: imóvel mostra características e caminho de volta")
+    def _():
+        pg.goto(SITE + "/imovel/apto-centro-2q"); assert pg.locator(".caracteristicas li").count() >= 3, "características não aparecem"
+        tem(pg, "68 m²"); pg.get_by_role("link", name="Ver todos os imóveis").click(); espera(pg); assert pg.locator(".item").count() >= 2
+    @caso("público: página não encontrada em português, com a marca e caminho de volta")
+    def _():
+        pg.goto(SITE + "/imovel/nao-existe"); tem(pg, "Página não encontrada"); tem(pg, "Acme")
+        assert pg.get_by_role("link", name="Ver todos os imóveis").count() == 1
+    @caso("público: listagem informa quantos imóveis achou e limpa filtros")
+    def _():
+        pg.goto(SITE + "/?tipo=casa"); tem(pg, "1 imóvel encontrado"); pg.get_by_role("link", name="Limpar filtros").click(); espera(pg); tem(pg, "imóveis encontrados")
 
     @caso("login: senha errada mostra aviso")
     def _():
@@ -106,11 +143,15 @@ with sync_playwright() as p:
     def _():
         pg.goto(estado["url"]); pg.get_by_text("Excluir este imóvel").click(); time.sleep(1)
         assert sql("select count(*) from properties where titulo like 'Sala QA%'") == "1", "excluiu sem pedir confirmação"
-        pg.get_by_role("button", name=re.compile("Confirmar")).click(); pg.wait_for_url(re.compile(r"/admin$"))
+        pg.get_by_role("button", name=re.compile("Confirmar")).click(); pg.wait_for_url(re.compile(r"/admin(\?ok=excluido)?$")); tem(pg, "excluído")
         assert sql("select count(*) from properties where titulo like 'Sala QA%'") == "0"
     @caso("contatos: lead aparece no painel")
     def _(): pg.goto(ADMIN + "/admin/leads"); tem(pg, "Maria QA")
 
+    @caso("contatos: telefone e WhatsApp clicáveis")
+    def _():
+        pg.goto(ADMIN + "/admin/leads"); assert pg.locator("a[href^='tel:']").count() >= 1, "telefone não é link"
+        assert pg.locator("a[href*='wa.me/5543988887777']").count() >= 1, "sem link de WhatsApp"
     @caso("marca: salvar e a tela mostrar o novo valor")
     def _():
         pg.goto(ADMIN + "/admin/marca"); pg.fill("input[name=nome]", "Acme QA"); pg.fill("input[name=cor_primaria]", "#aa2233")
@@ -139,6 +180,20 @@ with sync_playwright() as p:
         if conf.count(): conf.click(); espera(pg)
         assert sql("select count(*) from tenant_domains where domain like '%qa-teste%'") == "0"
 
+    @caso("segurança: domínios da plataforma não podem ser cadastrados")
+    def _():
+        for d in ("qualquer.localhost", "localhost"):
+            pg.goto(ADMIN + "/admin/dominios"); pg.fill("input[name=dominio]", d); pg.get_by_role("button", name="Adicionar domínio").click(); espera(pg); tem(pg, "inválido")
+        assert sql("select count(*) from tenant_domains where domain='qualquer.localhost'") == "0"
+    @caso("segurança: administrador não muda status nem endereço da imobiliária pela API")
+    def _():
+        uid = sql(f"select id from auth.users where email='{EMAIL}'")
+        claims = '{"sub":"%s","role":"authenticated"}' % uid
+        pre = f"set role authenticated; select set_config('request.jwt.claim.sub','{uid}',false), set_config('request.jwt.claims','{claims}',false);"
+        assert "permission denied" in sql_erro(pre + " update tenants set ativo=false where slug='acme'"), "conseguiu desativar"
+        assert "permission denied" in sql_erro(pre + " update tenants set slug='outro' where slug='acme'"), "conseguiu trocar o slug"
+        assert sql_erro(pre + " update tenants set nome=nome where slug='acme'") == "", "não consegue mais editar a marca"
+        assert "property_images_url_http" in sql_erro(pre + " insert into property_images(property_id,tenant_id,url,ordem) select id,tenant_id,'javascript:alert(1)',99 from properties where slug='apto-centro-2q'"), "aceitou endereço de foto perigoso"
     @caso("equipe: convidar corretor, aceitar e-mail e criar senha")
     def _():
         open(os.getenv("QA_DIR", "/tmp/qa-portal") + "/mail.txt", "w").close()
@@ -168,6 +223,34 @@ with sync_playwright() as p:
     @caso("sair encerra a sessão")
     def _():
         pg.goto(ADMIN + "/admin"); pg.get_by_role("button", name="Sair").click(); espera(pg); pg.goto(ADMIN + "/admin"); assert "/login" in pg.url
+    @caso("login: esqueci a senha envia link e permite criar nova senha")
+    def _():
+        caixa = os.getenv("QA_DIR", "/tmp/qa-portal") + "/mail.txt"; open(caixa, "w").close()
+        c3 = br.new_context(); c3.set_default_timeout(6000); r = c3.new_page()
+        r.goto(ADMIN + "/admin/login"); r.get_by_role("link", name="Esqueci minha senha").click(); espera(r)
+        r.fill("input[name=email]", EMAIL); r.get_by_role("button", name="Enviar link").click(); espera(r); tem(r, "enviamos um link")
+        time.sleep(1.5); corpo = quopri.decodestring(open(caixa, "rb").read()).decode("utf-8", "ignore")
+        link = re.search(r'href="([^"]+)"', corpo).group(1).replace("&amp;", "&")
+        r.goto(link); espera(r); tem(r, "Defina a sua senha"); r.fill("input[name=senha]", "novaSenha987"); r.get_by_role("button", name="Salvar senha").click(); espera(r); tem(r, "Senha atualizada")
+        c4 = br.new_context(); t = c4.new_page(); t.goto(ADMIN + "/admin/login"); t.fill("input[name=email]", EMAIL); t.fill("input[name=senha]", "novaSenha987")
+        t.get_by_role("button", name="Entrar").click(); t.wait_for_url(re.compile(r"/admin$"), timeout=8000); c3.close(); c4.close()
+    @caso("recuperar senha não revela se o e-mail existe")
+    def _():
+        c5 = br.new_context(); r = c5.new_page(); r.goto(ADMIN + "/admin/recuperar"); r.fill("input[name=email]", "ninguem@nao.existe")
+        r.get_by_role("button", name="Enviar link").click(); espera(r); tem(r, "Se este e-mail tiver acesso"); c5.close()
+    @caso("segurança: cabeçalhos de proteção no painel e no site")
+    def _():
+        host_site = SITE.split("//", 1)[1].split("/")[0]
+        for url, extra in ((ADMIN + "/admin/login", {}), (ADMIN + "/", {"Host": host_site})):
+            h = pg.request.get(url, headers=extra).headers
+            assert h.get("x-frame-options") == "DENY", f"{url}: sem X-Frame-Options"
+            assert h.get("x-content-type-options") == "nosniff" and "x-powered-by" not in h, f"{url}: cabeçalhos faltando"
+    @caso("segurança: visitante não lista arquivos nem chama funções internas")
+    def _():
+        assert sql("set role anon; select count(*) from storage.objects").splitlines()[-1] == "0", "anônimo enxerga a lista de arquivos"
+        for f in ("is_member", "is_admin", "equipe_do_tenant", "admin_user_id_by_email"):
+            r = pg.request.post(f"{API}/rest/v1/rpc/{f}", headers={"apikey": ANON, "Authorization": f"Bearer {ANON}", "Content-Type": "application/json"}, data='{"t":"00000000-0000-0000-0000-000000000000","e":"x"}')
+            assert r.status in (401, 403, 404), f"{f} respondeu {r.status} para anônimo"
     res.append(("OK" if not erros_js else "FALHA", "sem exceções de JavaScript", "; ".join(erros_js[:3])))
     br.close()
 

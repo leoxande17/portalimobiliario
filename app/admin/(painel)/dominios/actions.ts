@@ -13,11 +13,19 @@ function volta(q: string): never {
   redirect(`/admin/dominios?${q}`);
 }
 
+// Domínios da própria plataforma e todos os subdomínios dela ficam reservados:
+// o DNS curinga (*.imobtech.site) faria qualquer um deles passar na verificação.
+function reservado(dominio: string) {
+  const hosts = (process.env.PLATFORM_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase().replace(/:\d+$/, "")).filter(Boolean);
+  const bases = new Set(hosts.map((h) => h.replace(/^www\./, "")));
+  for (const extra of (process.env.PLATFORM_BASE_DOMAINS ?? "").split(",")) if (extra.trim()) bases.add(extra.trim().toLowerCase());
+  return [...bases].some((b) => dominio === b || dominio.endsWith(`.${b}`)) || hosts.includes(dominio);
+}
+
 export async function adicionarDominio(formData: FormData) {
   const { supabase, tenant } = await exigirAdmin();
   const dominio = limpar(String(formData.get("dominio") ?? ""));
-  const plataforma = (process.env.PLATFORM_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase());
-  if (!valido(dominio) || plataforma.includes(dominio)) volta("erro=invalido");
+  if (!valido(dominio) || reservado(dominio)) volta("erro=invalido");
   const { error } = await supabase.from("tenant_domains").insert({ domain: dominio, tenant_id: tenant.id });
   if (error) volta("erro=existe");
   await vercelAddDomain(dominio);
@@ -28,7 +36,7 @@ export async function verificarDominio(formData: FormData) {
   const { supabase, tenant } = await exigirAdmin();
   const dominio = String(formData.get("dominio"));
   const { data: d } = await supabase.from("tenant_domains").select("domain").eq("domain", dominio).eq("tenant_id", tenant.id).maybeSingle();
-  if (!d) volta("erro=invalido");
+  if (!d || reservado(dominio)) volta("erro=invalido");
 
   const alvo = (process.env.CNAME_TARGET ?? "cname.vercel-dns.com").toLowerCase();
   const ip = process.env.A_TARGET ?? "76.76.21.21";

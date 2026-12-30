@@ -43,8 +43,14 @@ export async function registrarFotos(propertyId: string, fotos: { path: string; 
   const { supabase, tenant } = await getContext();
   const { data: imovel } = await supabase.from("properties").select("id").eq("id", propertyId).eq("tenant_id", tenant.id).maybeSingle();
   if (!imovel) return;
+  // Só aceita arquivos na pasta deste imóvel, com nome gerado pelo próprio painel,
+  // e calcula o endereço público aqui no servidor (não confia no navegador)
   const prefixo = `${tenant.id}/${propertyId}/`;
-  const validas = fotos.filter((f) => f.path.startsWith(prefixo));
+  const nomeValido = /^[0-9a-f-]{36}\.(webp|jpe?g|png)$/i;
+  const validas = fotos
+    .filter((f) => typeof f?.path === "string" && f.path.startsWith(prefixo) && nomeValido.test(f.path.slice(prefixo.length)))
+    .slice(0, 30)
+    .map((f) => ({ path: f.path, url: supabase.storage.from("imoveis").getPublicUrl(f.path).data.publicUrl }));
   const { count } = await supabase.from("property_images").select("id", { count: "exact", head: true }).eq("property_id", propertyId);
   let ordem = count ?? 0;
   if (validas.length) {
@@ -73,5 +79,5 @@ export async function excluirImovel(formData: FormData) {
   if (paths.length) await supabase.storage.from("imoveis").remove(paths);
   await supabase.from("properties").delete().eq("id", id).eq("tenant_id", tenant.id);
   revalidatePath("/admin");
-  redirect("/admin");
+  redirect("/admin?ok=excluido");
 }

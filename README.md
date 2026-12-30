@@ -26,6 +26,7 @@ Plataforma multi-tenant: imobiliárias anunciam imóveis para venda e locação,
 - **Convites:** no Supabase, em Authentication > Email Templates > Invite user, troque o link por
   `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite` e defina o Site URL como o domínio da plataforma.
   Quem aceita o convite cai em `/admin/conta` para criar a senha.
+  "Esqueci minha senha" (`/admin/recuperar`) envia um link que também leva a `/admin/conta`. No Supabase Auth, o endereço da plataforma (ex.: `https://www.imobtech.site/auth/confirm`) precisa estar em Redirect URLs.
 
 ## Domínios
 Cada domínio é cadastrado no painel, aponta por CNAME (ou A, para domínio raiz) e só resolve o site depois de verificado por DNS. O domínio **principal** é usado nos links canônicos e no sitemap. Se o cliente usa Cloudflare com proxy, o CNAME não aparece na verificação: use “somente DNS” até verificar.

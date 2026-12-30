@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import { getTenantByHost } from "@/lib/tenant";
-import { brl, finalidadeLabel } from "@/lib/format";
+import Link from "next/link";
+import { brl, finalidadeLabel, tipoLabel, waLink } from "@/lib/format";
 import { baseUrl } from "@/lib/site";
 import JsonLd from "@/lib/JsonLd";
 import FormContato from "./FormContato";
@@ -41,7 +42,14 @@ export default async function Imovel({ params }: P) {
   if (!tenant || !imovel) notFound();
   const fotos = ordenar(imovel.property_images);
   const url = `${baseUrl(tenant.dominio_principal)}/imovel/${imovel.slug}`;
-  const wa = tenant.whatsapp && `https://wa.me/${tenant.whatsapp.replace(/\D/g, "")}?text=${encodeURIComponent(`Olá! Tenho interesse no imóvel: ${imovel.titulo}`)}`;
+  const wa = waLink(tenant.whatsapp, `Olá! Tenho interesse no imóvel: ${imovel.titulo} (${url})`);
+  const caracteristicas = ([
+    [imovel.quartos, imovel.quartos === 1 ? "quarto" : "quartos"],
+    [imovel.banheiros, imovel.banheiros === 1 ? "banheiro" : "banheiros"],
+    [imovel.vagas, imovel.vagas === 1 ? "vaga" : "vagas"],
+    [imovel.area_m2 && `${imovel.area_m2} m²`, "área"],
+  ] as [string | number | null, string][]).filter(([v]) => v);
+  const custos = [imovel.condominio && `Condomínio ${brl(imovel.condominio)}`, imovel.iptu && `IPTU ${brl(imovel.iptu)}`].filter(Boolean).join(" · ");
 
   const tipoSchema = imovel.tipo === "apartamento" ? "Apartment" : imovel.tipo === "casa" ? "House" : "Place";
   const endereco = {
@@ -71,15 +79,24 @@ export default async function Imovel({ params }: P) {
         provider: { "@type": "RealEstateAgent", name: tenant.nome, url: baseUrl(tenant.dominio_principal) },
       }} />
       <div>
-        <div className="fotos">{fotos.map((f, i) => <img key={f.url} src={f.url} alt={`${imovel.titulo} — foto ${i + 1}`} loading={i ? "lazy" : "eager"} />)}</div>
-        <h1>{imovel.titulo}</h1>
-        <p className="meta">{finalidadeLabel[imovel.finalidade as keyof typeof finalidadeLabel]} · {[imovel.bairro, imovel.cidade, imovel.uf].filter(Boolean).join(", ")}</p>
-        <p style={{ whiteSpace: "pre-line" }}>{imovel.descricao}</p>
+        <Link href="/" className="voltar">← Ver todos os imóveis</Link>
+        <h1 style={{ marginBottom: 4 }}>{imovel.titulo}</h1>
+        <p className="meta" style={{ marginTop: 0 }}>{[tipoLabel[imovel.tipo as keyof typeof tipoLabel], finalidadeLabel[imovel.finalidade as keyof typeof finalidadeLabel], [imovel.bairro, imovel.cidade, imovel.uf].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</p>
+        {fotos.length > 0 && <div className="galeria fotos">{fotos.map((f, i) => <img key={f.url} src={f.url} alt={`${imovel.titulo}, foto ${i + 1}`} loading={i ? "lazy" : "eager"} />)}</div>}
+        {caracteristicas.length > 0 && (
+          <ul className="caracteristicas" aria-label="Características">
+            {caracteristicas.map(([v, nome]) => <li key={nome}><b>{v}</b><span>{nome}</span></li>)}
+          </ul>
+        )}
+        {imovel.descricao && <><h2 style={{ fontSize: "1.1rem" }}>Sobre o imóvel</h2><p style={{ whiteSpace: "pre-line" }}>{imovel.descricao}</p></>}
+        {imovel.endereco && <p className="meta">Endereço: {[imovel.endereco, imovel.bairro, imovel.cidade].filter(Boolean).join(", ")}</p>}
       </div>
-      <aside className="lead">
+      <aside className="lead" style={{ marginTop: 24 }}>
         <div className="preco" style={{ fontSize: "1.6rem" }}>{brl(imovel.preco)}{imovel.finalidade === "locacao" && "/mês"}</div>
-        {wa && <a className="btn" href={wa}>Chamar no WhatsApp</a>}
-        <FormContato tenantId={tenant.id} propertyId={imovel.id} />
+        {custos && <p className="custos">{custos}</p>}
+        {wa && <a className="btn" href={wa} target="_blank" rel="noopener noreferrer">Chamar no WhatsApp</a>}
+        <h2>Ou deixe seu contato</h2>
+        <FormContato tenantId={tenant.id} propertyId={imovel.id} titulo={imovel.titulo} />
       </aside>
     </article>
   );
