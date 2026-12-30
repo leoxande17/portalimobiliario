@@ -10,6 +10,7 @@ Testar contra um ambiente local, nunca contra produção: o roteiro apaga e recr
 ## Passos
 1. `bash scripts/setup.sh` (uma vez; Linux como root, com Node 22, Python com Playwright/Chromium). Sobe Postgres, aplica **todas** as migrations e o seed, PostgREST, Auth, Storage simulado e compila o app.
 2. `bash scripts/run.sh` roda o roteiro `scripts/exploratorio.py` e mostra OK/FALHA por caso.
+   - `bash scripts/run.sh perfis` roda só `scripts/perfis.py` (perfis, equipe, plataforma e RLS por perfil), sem navegador. O `run.sh` normal roda os dois roteiros, cada um com o banco recém-semeado.
    - `bash scripts/run.sh subir` só sobe o ambiente com o seed, para explorar à mão (admin@acme.test / senha1234); `bash scripts/run.sh parar` derruba.
    - Se o Playwright não conseguir baixar o Chromium (rede restrita), aponte um binário próprio: `QA_CHROMIUM=/caminho/do/chromium bash scripts/run.sh`.
    - Não rode `run.sh` num comando que contenha o texto `gateway.js`: o `pkill` dele derruba o próprio comando.

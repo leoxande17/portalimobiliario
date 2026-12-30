@@ -3,8 +3,13 @@ import BotaoEnviar from "@/lib/BotaoEnviar";
 import { finalidadeLabel, statusLabel, tipoLabel } from "@/lib/format";
 
 type Imovel = Record<string, string | number | null | undefined>;
+export type OpcaoEquipe = { user_id: string; nome: string };
 
-export default function FormImovel({ imovel }: { imovel?: Imovel }) {
+// equipe: lista para escolher o corretor responsável (só para quem pode atribuir)
+export default function FormImovel({ imovel, equipe, podePublicar = true, responsavelPadrao }: {
+  imovel?: Imovel; equipe?: OpcaoEquipe[]; podePublicar?: boolean; responsavelPadrao?: string;
+}) {
+  const jaPublicado = imovel?.status === "publicado";
   const v = (k: string) => (imovel?.[k] ?? "") as string | number;
   const opts = (name: string, mapa: Record<string, string>, padrao?: string) => (
     <select className="campo" name={name} defaultValue={String(v(name) || padrao || Object.keys(mapa)[0])}>
@@ -19,7 +24,22 @@ export default function FormImovel({ imovel }: { imovel?: Imovel }) {
       <label className="full">Descrição<textarea className="campo" name="descricao" rows={5} defaultValue={v("descricao")} placeholder="Destaques do imóvel, condições, proximidades…" /></label>
       <label>Finalidade{opts("finalidade", finalidadeLabel)}</label>
       <label>Tipo{opts("tipo", tipoLabel)}</label>
-      <label>Situação{opts("status", statusLabel)}<span className="ajuda">Só imóveis publicados aparecem no site.</span></label>
+      <label>Situação
+        <select className="campo" name="status" defaultValue={String(v("status") || "rascunho")}>
+          {Object.entries(statusLabel).map(([valor, nome]) => (
+            <option key={valor} value={valor} disabled={valor === "publicado" && !podePublicar && !jaPublicado}>{nome}</option>
+          ))}
+        </select>
+        <span className="ajuda">{podePublicar || jaPublicado ? "Só imóveis publicados aparecem no site." : "Seu perfil não publica: peça a um gerente ou administrador."}</span>
+      </label>
+      {equipe && (
+        <label>Corretor responsável
+          <select className="campo" name="responsavel_id" defaultValue={String(imovel ? (imovel.responsavel_id ?? "") : (responsavelPadrao ?? ""))}>
+            <option value="">Sem responsável (da imobiliária)</option>
+            {equipe.map((m) => <option key={m.user_id} value={m.user_id}>{m.nome}</option>)}
+          </select>
+        </label>
+      )}
       <label>Preço (R$){obrig}<input className="campo" name="preco" type="number" step="any" min={0} inputMode="decimal" defaultValue={v("preco")} required /><span className="ajuda">Na locação, o valor mensal.</span></label>
       <label>Condomínio (R$)<input className="campo" name="condominio" type="number" step="any" min={0} inputMode="decimal" defaultValue={v("condominio")} /></label>
       <label>IPTU (R$)<input className="campo" name="iptu" type="number" step="any" min={0} inputMode="decimal" defaultValue={v("iptu")} /></label>

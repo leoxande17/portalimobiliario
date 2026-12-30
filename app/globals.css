@@ -103,3 +103,6 @@ footer.rodape a { color: var(--texto); }
   .tabela.cartoes td.sem-rotulo:empty { display: none; }
   .galeria { grid-template-columns: 1fr 1fr; }
 }
+.subtitulo { font-size: 1.05rem; margin: 0 0 12px; }
+.matriz td, .matriz th { text-align: center; }
+.matriz td:first-child, .matriz th:first-child { text-align: left; }

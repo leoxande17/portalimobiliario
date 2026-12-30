@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { exigirAdmin } from "@/lib/admin";
 import { serviceClient } from "@/lib/supabase/admin";
+import { lerDadosMembro, lerPapel, vincularPorEmail } from "@/lib/convite";
 
 function volta(q: string): never {
   revalidatePath("/admin/equipe");
@@ -11,29 +12,31 @@ function volta(q: string): never {
 
 export async function convidarMembro(formData: FormData) {
   const { tenant } = await exigirAdmin();
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const papel = formData.get("papel") === "admin" ? "admin" : "corretor";
-  if (!/^\S+@\S+\.\S+$/.test(email)) volta("erro=email");
+  const r = await vincularPorEmail(tenant.id, String(formData.get("email") ?? ""), lerPapel(formData.get("papel")), lerDadosMembro(formData));
+  volta(r === "ok" ? "ok=convidado" : `erro=${r}`);
+}
 
+export async function atualizarMembro(formData: FormData) {
+  const { tenant, user } = await exigirAdmin();
+  const uid = String(formData.get("user_id") ?? "");
+  const papel = lerPapel(formData.get("papel"));
+  const ativo = formData.get("ativo") !== "nao";
+  // Ninguém tira o próprio acesso de administrador: a imobiliária nunca fica sem administrador
+  if (uid === user.id && (papel !== "admin" || !ativo)) redirect(`/admin/equipe/${uid}?erro=voce`);
   const svc = serviceClient();
-  const { data: existente } = await svc.rpc("admin_user_id_by_email", { e: email });
-  let uid = existente as string | null;
-  if (!uid) {
-    const { data, error } = await svc.auth.admin.inviteUserByEmail(email);
-    if (error || !data.user) volta("erro=convite");
-    uid = data!.user.id;
-  }
-  const { data: outras } = await svc.from("memberships").select("tenant_id").eq("user_id", uid).neq("tenant_id", tenant.id);
-  if (outras?.length) volta("erro=outra");
-
-  await svc.from("memberships").upsert({ user_id: uid, tenant_id: tenant.id, papel }, { onConflict: "user_id,tenant_id" });
-  volta("ok=convidado");
+  const { data, error } = await svc.from("memberships").update({ ...lerDadosMembro(formData), papel, ativo })
+    .eq("user_id", uid).eq("tenant_id", tenant.id).select("user_id");
+  if (error || !data?.length) redirect(`/admin/equipe/${uid}?erro=salvar`);
+  volta("ok=atualizado");
 }
 
 export async function removerMembro(formData: FormData) {
   const { tenant, user } = await exigirAdmin();
   const uid = String(formData.get("user_id"));
   if (uid === user.id) volta("erro=voce");
-  await serviceClient().from("memberships").delete().eq("user_id", uid).eq("tenant_id", tenant.id);
+  const svc = serviceClient();
+  // Os imóveis dele voltam a ser da imobiliária (sem responsável)
+  await svc.from("properties").update({ responsavel_id: null }).eq("tenant_id", tenant.id).eq("responsavel_id", uid);
+  await svc.from("memberships").delete().eq("user_id", uid).eq("tenant_id", tenant.id);
   volta("ok=removido");
 }

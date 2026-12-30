@@ -10,6 +10,8 @@ const msgs: Record<string, string> = {
   credenciais: "E-mail ou senha incorretos.",
   convite: "Link inválido ou expirado. Peça um novo convite ao administrador ou use “Esqueci minha senha”.",
   semacesso: "Este usuário não está vinculado a nenhuma imobiliária. Peça acesso ao administrador.",
+  inativo: "Seu acesso a esta imobiliária está desativado. Fale com o administrador da imobiliária.",
+  imobiliaria: "Esta imobiliária está desativada na plataforma. Fale com o suporte.",
 };
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ erro?: string; saiu?: string }> }) {
@@ -26,7 +28,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
         <BotaoEnviar enviando="Entrando…">Entrar</BotaoEnviar>
       </form>
       <p><Link href="/admin/recuperar" className="meta">Esqueci minha senha</Link></p>
-      {erro === "semacesso" && <form action={sair}><button className="link-discreto">Sair desta conta</button></form>}
+      {["semacesso", "inativo", "imobiliaria"].includes(erro ?? "") && <form action={sair}><button className="link-discreto">Sair desta conta</button></form>}
     </main>
   );
 }

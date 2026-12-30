@@ -8,7 +8,7 @@ Plataforma multi-tenant: imobiliárias anunciam imóveis para venda e locação,
 - `app/s/[host]` = site público da imobiliária (listagem, filtros, página do imóvel, leads). `app/admin` = painel (a construir).
 
 ## Rodando
-1. Crie um projeto no Supabase e rode, no SQL Editor, `migrations/0001_init.sql`, `0002_storage.sql`, `0003_dominios_equipe.sql`, `0004_fotos_mesmo_tenant.sql`, `0005_correcoes_qa.sql` e `seed.sql`, nessa ordem.
+1. Crie um projeto no Supabase e rode, no SQL Editor, `migrations/0001_init.sql`, `0002_storage.sql`, `0003_dominios_equipe.sql`, `0004_fotos_mesmo_tenant.sql`, `0005_correcoes_qa.sql`, `0006_seguranca.sql`, `0007_perfil_gerente.sql`, `0008_perfis_permissoes.sql` e `seed.sql`, nessa ordem (a 0007 roda sozinha, antes da 0008).
 2. `cp .env.example .env.local` e preencha URL e anon key.
 3. `npm install && npm run dev`
 4. Abra `http://acme.localhost:3000` (tenant de demonstração). `http://localhost:3000` é a plataforma.
@@ -19,9 +19,19 @@ Plataforma multi-tenant: imobiliárias anunciam imóveis para venda e locação,
    where u.email = 'SEU@EMAIL' and t.slug = 'acme';
    ```
    Depois entre em `http://localhost:3000/admin`.
+6. Administrador da plataforma (quem cadastra imobiliárias em `/admin/plataforma`):
+   ```sql
+   insert into platform_admins (user_id) select id from auth.users where email = 'SEU@EMAIL';
+   ```
+
+## Perfis
+- **Administrador da plataforma** (`platform_admins`): em `/admin/plataforma` cadastra, edita e desativa imobiliárias e convida o primeiro administrador de cada uma. Cada imobiliária nova ganha o subdomínio `slug.<domínio da plataforma>`; sem `VERCEL_TOKEN`, adicione esse subdomínio no projeto da Vercel (ou um domínio curinga `*.imobtech.site`).
+- **Administrador da imobiliária:** tudo na própria imobiliária, inclusive Marca, Domínios, Equipe e Perfis.
+- **Gerente** e **Corretor:** o que cada um pode fazer é configurado em **Perfis** (tabela `role_permissions`). Padrão: gerente vê e edita tudo; corretor cadastra e edita só os imóveis em que é responsável, publica, e vê só os contatos desses imóveis.
+- As regras valem no banco (RLS, gatilho `properties_regras_perfil` e políticas do Storage), não só nas telas. Membro inativo ou de imobiliária desativada não entra no painel.
 
 ## Painel (`/admin`)
-- **Imóveis e contatos:** todos os usuários. As fotos são reduzidas no navegador (1600 px, WebP) e enviadas direto ao Storage. Salve o imóvel antes de adicionar fotos.
+- **Imóveis e contatos:** conforme o perfil (ver acima). As fotos são reduzidas no navegador (1600 px, WebP) e enviadas direto ao Storage. Salve o imóvel antes de adicionar fotos.
 - **Marca, Domínios e Equipe:** só administradores. Configure `SUPABASE_SERVICE_ROLE_KEY` (somente servidor) para verificar domínios e gerenciar a equipe.
 - **Convites:** no Supabase, em Authentication > Email Templates > Invite user, troque o link por
   `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite` e defina o Site URL como o domínio da plataforma.
@@ -41,7 +51,7 @@ Cada domínio serve o próprio `/sitemap.xml` e `/robots.txt`, com canonical e O
 3. Marque `verificado = true` após a verificação.
 
 ## QA
-Roteiro exploratório de ponta a ponta e ambiente local em `.claude/skills/qa-exploratorio/`.
+Roteiro exploratório de ponta a ponta e ambiente local em `.claude/skills/qa-exploratorio/`. `run.sh perfis` roda só os testes de perfis, equipe e plataforma (sem navegador).
 
 ## Próximos passos
 1. Redirecionar domínios não principais (ex.: www) para o principal.

@@ -14,9 +14,15 @@ PGRST_DB_URI=postgres://authenticator:x@127.0.0.1:5433/postgres PGRST_DB_SCHEMAS
 (cd app && NEXT_TELEMETRY_DISABLED=1 exec npx next start -p 3000 > ../next.log 2>&1) &
 sleep 7
 # estado inicial reproduzível
-Q -c "set client_min_messages=warning; truncate tenants cascade; delete from storage.objects; delete from auth.users"
-Q -v ON_ERROR_STOP=1 -f "$PROJ/supabase/seed.sql" || exit 1
-curl -sf -X POST http://localhost:54321/auth/v1/admin/users -H "Authorization: Bearer $SERVICE" -H 'Content-Type: application/json' -d '{"email":"admin@acme.test","password":"senha1234","email_confirm":true}' >/dev/null || exit 1
-Q -c "insert into memberships select u.id,t.id,'admin' from auth.users u, tenants t where u.email='admin@acme.test'"
+semear() {
+  Q -c "set client_min_messages=warning; truncate tenants cascade; delete from storage.objects; delete from auth.users"
+  Q -v ON_ERROR_STOP=1 -f "$PROJ/supabase/seed.sql" || exit 1
+  curl -sf -X POST http://localhost:54321/auth/v1/admin/users -H "Authorization: Bearer $SERVICE" -H 'Content-Type: application/json' -d '{"email":"admin@acme.test","password":"senha1234","email_confirm":true}' >/dev/null || exit 1
+  Q -c "insert into memberships select u.id,t.id,'admin' from auth.users u, tenants t where u.email='admin@acme.test'"
+}
+semear
 [ "$1" = subir ] && { echo "ambiente no ar: http://localhost:3000/admin (admin@acme.test / senha1234) e http://acme.localhost:3000"; exit 0; }
-timeout 300 python3 -u "$SK/exploratorio.py"
+# run.sh perfis: só os testes de perfis, equipe e plataforma (sem navegador)
+if [ "$1" != perfis ]; then timeout 300 python3 -u "$SK/exploratorio.py"; r1=$?; semear; else r1=0; fi
+timeout 300 python3 -u "$SK/perfis.py"; r2=$?
+exit $(( r1 || r2 ))

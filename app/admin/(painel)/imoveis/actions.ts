@@ -8,12 +8,12 @@ const slugify = (s: string) =>
   s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60);
 
 export async function salvarImovel(formData: FormData) {
-  const { supabase, tenant } = await getContext();
+  const { supabase, tenant, user, pode } = await getContext();
   const id = String(formData.get("id") ?? "");
   const str = (k: string) => String(formData.get(k) ?? "").trim() || null;
   const num = (k: string) => { const v = String(formData.get(k) ?? "").replace(",", "."); return v === "" ? null : Number(v); };
 
-  const dados = {
+  const dados: Record<string, unknown> = {
     titulo: str("titulo") ?? "Sem título",
     descricao: str("descricao"),
     finalidade: str("finalidade"), tipo: str("tipo"), status: str("status"),
@@ -23,16 +23,24 @@ export async function salvarImovel(formData: FormData) {
     uf: str("uf")?.toUpperCase().slice(0, 2) ?? null,
     updated_at: new Date().toISOString(),
   };
+  // Quem pode atribuir escolhe o corretor responsável; os demais ficam responsáveis pelo que cadastram.
+  // O banco confere as duas coisas (política e gatilho da migração 0008).
+  if (pode("imoveis_atribuir") && formData.has("responsavel_id")) dados.responsavel_id = str("responsavel_id");
+  else if (!id) dados.responsavel_id = user.id;
+
+  const falha = (code: string | undefined, url: string): never =>
+    redirect(`${url}?erro=${code === "42501" ? "permissao" : "salvar"}`);
 
   let propId = id;
   if (id) {
-    const { error } = await supabase.from("properties").update(dados).eq("id", id).eq("tenant_id", tenant.id);
-    if (error) redirect(`/admin/imoveis/${id}?erro=salvar`);
+    const { data, error } = await supabase.from("properties").update(dados).eq("id", id).eq("tenant_id", tenant.id).select("id");
+    if (error) falha(error.code, `/admin/imoveis/${id}`);
+    if (!data?.length) redirect("/admin?erro=permissao");
   } else {
-    const slug = `${slugify(dados.titulo)}-${randomUUID().slice(0, 4)}`;
-    const { data } = await supabase.from("properties").insert({ ...dados, tenant_id: tenant.id, slug }).select("id").single();
-    if (!data) redirect("/admin/imoveis/novo?erro=salvar");
-    propId = data.id;
+    const slug = `${slugify(String(dados.titulo))}-${randomUUID().slice(0, 4)}`;
+    const { data, error } = await supabase.from("properties").insert({ ...dados, tenant_id: tenant.id, slug }).select("id").single();
+    if (error || !data) falha(error?.code, "/admin/imoveis/novo");
+    propId = data!.id;
   }
   revalidatePath("/admin");
   redirect(`/admin/imoveis/${propId}?ok=1`);
@@ -72,12 +80,16 @@ export async function removerFoto(formData: FormData) {
 }
 
 export async function excluirImovel(formData: FormData) {
-  const { supabase, tenant } = await getContext();
+  const { supabase, tenant, pode } = await getContext();
   const id = String(formData.get("id"));
+  const { data: editavel } = await supabase.rpc("pode_editar_imovel", { pid: id });
+  if (!pode("imoveis_excluir") || editavel !== true) redirect(`/admin/imoveis/${id}?erro=permissao`);
+  // Os arquivos saem antes do registro: depois que o imóvel some, o banco não deixa mais apagar as fotos dele
   const { data: imgs } = await supabase.from("property_images").select("storage_path").eq("property_id", id).eq("tenant_id", tenant.id);
   const paths = (imgs ?? []).map((i) => i.storage_path).filter(Boolean) as string[];
   if (paths.length) await supabase.storage.from("imoveis").remove(paths);
-  await supabase.from("properties").delete().eq("id", id).eq("tenant_id", tenant.id);
+  const { data: apagado } = await supabase.from("properties").delete().eq("id", id).eq("tenant_id", tenant.id).select("id");
+  if (!apagado?.length) redirect(`/admin/imoveis/${id}?erro=permissao`);
   revalidatePath("/admin");
   redirect("/admin?ok=excluido");
 }

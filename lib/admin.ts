@@ -1,16 +1,44 @@
 import { redirect } from "next/navigation";
 import { createClient } from "./supabase/server";
 
+export type Permissao = "imoveis_ver_todos" | "imoveis_publicar" | "imoveis_excluir" | "imoveis_atribuir" | "contatos_ver_todos";
+export type Papel = "admin" | "gerente" | "corretor";
+
+export const PERMISSOES: Permissao[] = ["imoveis_ver_todos", "imoveis_publicar", "imoveis_excluir", "imoveis_atribuir", "contatos_ver_todos"];
+export const papelLabel: Record<Papel, string> = { admin: "Administrador", gerente: "Gerente", corretor: "Corretor" };
+export const permissaoLabel: Record<Permissao, string> = {
+  imoveis_ver_todos: "Ver e editar os imóveis de toda a imobiliária",
+  imoveis_publicar: "Publicar imóveis no site",
+  imoveis_excluir: "Excluir imóveis",
+  imoveis_atribuir: "Escolher o corretor responsável pelo imóvel",
+  contatos_ver_todos: "Ver os contatos de toda a imobiliária",
+};
+// Igual a permissao_padrao() no banco (migração 0008)
+export const permissaoPadrao = (papel: Papel, p: Permissao) => papel !== "corretor" || p === "imoveis_publicar";
+
+type Cliente = Awaited<ReturnType<typeof createClient>>;
+export async function ehAdminPlataforma(supabase: Cliente) {
+  const { data } = await supabase.rpc("is_platform_admin");
+  return data === true;
+}
+
 export async function getContext() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/admin/login");
-  const { data: m } = await supabase
-    .from("memberships").select("papel, tenants(id,nome,slug)")
-    .eq("user_id", user.id).limit(1).maybeSingle();
-  if (!m) redirect("/admin/login?erro=semacesso");
-  const tenant = m.tenants as unknown as { id: string; nome: string; slug: string };
-  return { supabase, user, tenant, papel: m.papel as string };
+  const [{ data: m }, plataforma] = await Promise.all([
+    supabase.from("memberships").select("papel, ativo, tenants(id,nome,slug,ativo)").eq("user_id", user.id).limit(1).maybeSingle(),
+    ehAdminPlataforma(supabase),
+  ]);
+  const tenant = m?.tenants as unknown as { id: string; nome: string; slug: string; ativo: boolean } | null | undefined;
+  if (!m || !m.ativo || !tenant || !tenant.ativo) {
+    if (plataforma) redirect("/admin/plataforma");
+    redirect(`/admin/login?erro=${!m ? "semacesso" : !m.ativo ? "inativo" : "imobiliaria"}`);
+  }
+  const papel = m.papel as Papel;
+  const { data: perms } = await supabase.rpc("minhas_permissoes", { t: tenant.id });
+  const permissoes = new Set((perms as Permissao[] | null) ?? []);
+  return { supabase, user, tenant, papel, plataforma, pode: (p: Permissao) => permissoes.has(p) };
 }
 
 // Para telas e ações restritas a administradores da imobiliária
@@ -18,4 +46,13 @@ export async function exigirAdmin() {
   const ctx = await getContext();
   if (ctx.papel !== "admin") redirect("/admin?erro=permissao");
   return ctx;
+}
+
+// Para a área da plataforma (cadastro de imobiliárias)
+export async function exigirPlataforma() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/admin/login");
+  if (!(await ehAdminPlataforma(supabase))) redirect("/admin?erro=permissao");
+  return { supabase, user };
 }
