@@ -131,14 +131,88 @@ with sync_playwright() as p:
     def _():
         pg.goto(estado["url"]); pg.locator("input[type=file]").set_input_files("/tmp/quebrada.jpg"); espera(pg); tem(pg, "falharam")
         assert pg.locator("input[type=file]").is_enabled()
-    @caso("fotos: remover uma")
+    # ordem das fotos: a de menor "ordem" é a capa
+    def ordem_banco(): return sql("select string_agg(i.id::text, ',' order by i.ordem) from property_images i join properties p on p.id=property_id where p.titulo like 'Sala QA%'").split(",")
+    def ordem_tela(): return pg.eval_on_selector_all("input[name=image_id]", "els => els.map(e => e.value)")
+    @caso("fotos: mais uma enviada vai para o fim, sem repetir posição")
+    def _():
+        pg.goto(estado["url"]); pg.locator("input[type=file]").set_input_files("/tmp/foto1.png")
+        pg.wait_for_function("document.querySelectorAll('input[name=image_id]').length==3", timeout=12000)
+        pos = sql("select string_agg(i.ordem::text, ',' order by i.ordem) from property_images i join properties p on p.id=property_id where p.titulo like 'Sala QA%'")
+        assert pos == "0,1,2", f"posições no banco: {pos}"
+    @caso("fotos: 'Usar como capa' troca a capa na tela e no banco, e vale depois de recarregar")
+    def _():
+        pg.goto(estado["url"]); espera(pg); antes = ordem_tela(); assert len(antes) >= 3, "precisa de 3 fotos"
+        pg.locator(f'[data-foto="{antes[2]}"]').get_by_role("button", name="Usar como capa").click()
+        pg.get_by_text("agora é a capa").wait_for(); time.sleep(0.5)
+        assert ordem_banco()[0] == antes[2], "o banco não gravou a nova capa"
+        pg.reload(); espera(pg); assert ordem_tela()[0] == antes[2], "a capa voltou depois de recarregar"
+        assert pg.locator(f'[data-foto="{antes[2]}"] .selo').inner_text().strip() == "Capa", "selo Capa não acompanhou a foto"
+        assert pg.locator(f'[data-foto="{antes[2]}"]').get_by_role("button", name="Usar como capa").count() == 0
+    @caso("fotos: setas mudam a ordem e o foco segue a foto (teclado)")
+    def _():
+        pg.goto(estado["url"]); espera(pg); antes = ordem_tela()
+        pg.get_by_role("button", name="Mover foto 1 para depois").focus(); pg.keyboard.press("Enter")
+        pg.get_by_text("posição 2 de").wait_for(); time.sleep(0.5)
+        esperado = [antes[1], antes[0]] + antes[2:]
+        assert ordem_tela() == esperado and ordem_banco() == esperado, f"ordem errada: {ordem_banco()}"
+        foco = pg.evaluate("document.activeElement.closest('[data-foto]')?.dataset.foto")
+        assert foco == antes[0], "o foco não ficou na foto movida"
+        assert pg.get_by_role("button", name="Mover foto 1 para antes").is_disabled()
+    @caso("fotos: arrastar muda a ordem (computador)")
+    def _():
+        pg.goto(estado["url"]); espera(pg); antes = ordem_tela()
+        pg.locator(f'[data-foto="{antes[2]}"]').drag_to(pg.locator(f'[data-foto="{antes[0]}"]'))
+        pg.get_by_text("agora é a capa").wait_for(); time.sleep(0.5)
+        assert ordem_banco() == [antes[2], antes[0], antes[1]], f"ordem depois de arrastar: {ordem_banco()}"
+    @caso("fotos: painel e site usam a mesma capa")
+    def _():
+        capa = sql("select i.url from property_images i join properties p on p.id=property_id where p.titulo like 'Sala QA%' order by i.ordem limit 1")
+        pg.goto(ADMIN + "/admin"); espera(pg)
+        assert pg.locator("tr", has_text="Sala QA").locator("img.miniatura").get_attribute("src") == capa, "miniatura da lista não é a capa"
+        slug = sql("select slug from properties where titulo like 'Sala QA%'"); pg.goto(f"{SITE}/imovel/{slug}"); espera(pg)
+        assert pg.locator(".carrossel-palco img").get_attribute("src") == capa, "o carrossel não abre na capa"
+    @caso("público: carrossel com miniaturas, setas, teclado e contador")
+    def _():
+        slug = sql("select slug from properties where titulo like 'Sala QA%'"); pg.goto(f"{SITE}/imovel/{slug}"); espera(pg)
+        urls = sql("select string_agg(i.url, ' ' order by i.ordem) from property_images i join properties p on p.id=property_id where p.titulo like 'Sala QA%'").split()
+        mini = pg.locator(".carrossel-mini"); assert mini.count() == len(urls), f"{mini.count()} miniaturas para {len(urls)} fotos"
+        assert pg.locator(".carrossel-mini img").first.get_attribute("src") == urls[0]
+        assert mini.nth(0).get_attribute("aria-current") == "true"
+        pg.get_by_role("button", name="Próxima foto").click()
+        assert pg.locator(".carrossel-palco img").get_attribute("src") == urls[1] and "2 /" in pg.locator(".carrossel-contador").inner_text()
+        assert mini.nth(1).get_attribute("aria-current") == "true", "miniatura da foto atual não destacada"
+        mini.nth(len(urls) - 1).click(); assert pg.locator(".carrossel-palco img").get_attribute("src") == urls[-1]
+        pg.keyboard.press("ArrowRight"); assert pg.locator(".carrossel-palco img").get_attribute("src") == urls[0], "seta do teclado não volta ao início"
+        pg.keyboard.press("ArrowLeft"); assert pg.locator(".carrossel-palco img").get_attribute("src") == urls[-1]
+        assert pg.evaluate("document.querySelector('.carrossel-palco img').naturalWidth > 0"), "foto grande não carregou"
+    @caso("público: carrossel no celular (375 px): deslizar troca a foto, sem rolagem lateral")
+    def _():
+        slug = sql("select slug from properties where titulo like 'Sala QA%'")
+        m = br.new_context(viewport={"width": 375, "height": 800}, has_touch=True, is_mobile=True); mp = m.new_page()
+        mp.goto(f"{SITE}/imovel/{slug}"); espera(mp)
+        primeira = mp.locator(".carrossel-palco img").get_attribute("src")
+        mp.evaluate("""() => { const el = document.querySelector('.carrossel-palco');
+          const t = (x) => [new Touch({identifier: 1, target: el, clientX: x, clientY: 200})];
+          el.dispatchEvent(new TouchEvent('touchstart', {touches: t(300), changedTouches: t(300), bubbles: true}));
+          el.dispatchEvent(new TouchEvent('touchend', {touches: [], changedTouches: t(120), bubbles: true})); }""")
+        time.sleep(0.3)
+        assert mp.locator(".carrossel-palco img").get_attribute("src") != primeira, "deslizar não trocou a foto"
+        assert "2 /" in mp.locator(".carrossel-contador").inner_text()
+        assert mp.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), "rolagem lateral em 375 px"
+        alturas = mp.eval_on_selector_all(".carrossel-seta, .carrossel-mini", "els => els.map(e => e.getBoundingClientRect().height)")
+        assert min(alturas) >= 40, f"alvo de toque menor que 40 px: {min(alturas)}"
+        m.close()
+    @caso("fotos: remover pede confirmação e remove uma")
     def _():
         pg.goto(estado["url"]); n = pg.locator("input[name=image_id]").count(); assert n, "sem fotos"
-        pg.get_by_role("button", name="Remover foto").first.click(); espera(pg); assert pg.locator("input[name=image_id]").count() == n - 1
+        pg.get_by_role("button", name="Remover foto").first.click(); time.sleep(0.5)
+        assert pg.locator("input[name=image_id]").count() == n, "removeu sem confirmar"
+        pg.get_by_role("button", name="Confirmar").first.click(); espera(pg); assert pg.locator("input[name=image_id]").count() == n - 1
     @caso("fotos: aparecem no site público")
     def _():
         slug = sql("select slug from properties where titulo like 'Sala QA%'"); pg.goto(f"{SITE}/imovel/{slug}"); espera(pg)
-        assert pg.evaluate("[...document.querySelectorAll('.fotos img')].some(i=>i.naturalWidth>0)"), "nenhuma foto carregada"
+        assert pg.evaluate("[...document.querySelectorAll('.carrossel img')].some(i=>i.naturalWidth>0)"), "nenhuma foto carregada"
     @caso("imóvel: excluir pede confirmação")
     def _():
         pg.goto(estado["url"]); pg.get_by_text("Excluir este imóvel").click(); time.sleep(1)

@@ -19,8 +19,8 @@ header.topo nav { display: flex; gap: 20px; }
 .preco { font-weight: 700; color: var(--cor); }
 .meta { color: var(--suave); font-size: .9rem; }
 .detalhe { display: grid; grid-template-columns: 1fr 340px; gap: 40px; padding: 28px 0 56px; }
-.detalhe .fotos { display: grid; gap: 8px; }
-.detalhe .fotos img { width: 100%; border-radius: 6px; }
+/* sem isto, uma fileira longa de miniaturas alarga a coluna e cria rolagem lateral */
+.detalhe > * { min-width: 0; }
 .lead { display: grid; gap: 10px; align-content: start; }
 @media (max-width: 800px) { .detalhe { grid-template-columns: 1fr; } }
 :focus-visible { outline: 2px solid var(--cor); outline-offset: 2px; }
@@ -72,9 +72,6 @@ header.topo nav form { display: flex; }
 .item .selo { position: absolute; top: 10px; left: 10px; background: #fff; }
 .sem-foto { width: 100%; height: 100%; display: grid; place-items: center; color: var(--suave); font-size: .9rem; }
 .item:hover h3 { text-decoration: underline; }
-.galeria { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-.galeria img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 6px; display: block; }
-.galeria img:first-child { grid-column: 1 / -1; aspect-ratio: 16/10; }
 .caracteristicas { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; padding: 0; margin: 20px 0; list-style: none; }
 .caracteristicas li { background: #fff; border: 1px solid var(--linha); border-radius: 6px; padding: 10px 12px; }
 .caracteristicas b { display: block; font-size: 1.05rem; }
@@ -89,8 +86,8 @@ footer.rodape a { color: var(--texto); }
 
 /* painel */
 .miniatura { width: 64px; aspect-ratio: 4/3; border-radius: 4px; background: var(--linha); object-fit: cover; display: block; }
-.foto-card { position: relative; }
-.foto-card .selo { position: absolute; top: 8px; left: 8px; background: #fff; }
+
+.foto-card-img .selo { position: absolute; top: 8px; left: 8px; background: #fff; }
 .contato-acoes { display: flex; flex-wrap: wrap; gap: 6px 12px; }
 
 @media (max-width: 700px) {
@@ -101,8 +98,45 @@ footer.rodape a { color: var(--texto); }
   .tabela.cartoes td { border: 0; padding: 0; }
   .tabela.cartoes td[data-rotulo]::before { content: attr(data-rotulo) ": "; color: var(--suave); font-size: .85rem; }
   .tabela.cartoes td.sem-rotulo:empty { display: none; }
-  .galeria { grid-template-columns: 1fr 1fr; }
 }
 .subtitulo { font-size: 1.05rem; margin: 0 0 12px; }
 .matriz td, .matriz th { text-align: center; }
 .matriz td:first-child, .matriz th:first-child { text-align: left; }
+
+/* carrossel de fotos do imóvel (site) */
+.carrossel { margin: 8px 0 4px; }
+.carrossel-palco { position: relative; aspect-ratio: 16/10; background: var(--linha); border-radius: 8px; overflow: hidden; touch-action: pan-y; }
+.carrossel-palco img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; }
+.carrossel-seta { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); color: var(--texto); font-size: 1.8rem; line-height: 1; cursor: pointer; display: grid; place-items: center; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.carrossel-seta:hover { background: #fff; }
+.carrossel-ant { left: 10px; }
+.carrossel-prox { right: 10px; }
+.carrossel-contador { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.65); color: #fff; font-size: .85rem; padding: 2px 10px; border-radius: 999px; }
+.carrossel-miniaturas { display: flex; gap: 8px; overflow-x: auto; padding: 8px 4px 6px; scroll-snap-type: x proximity; }
+.carrossel-mini { flex: 0 0 auto; width: 96px; aspect-ratio: 4/3; padding: 0; border: 2px solid transparent; border-radius: 6px; overflow: hidden; background: var(--linha); cursor: pointer; opacity: .7; scroll-snap-align: center; }
+.carrossel-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.carrossel-mini:hover { opacity: 1; }
+.carrossel-mini[aria-current="true"] { border-color: var(--cor); opacity: 1; }
+@media (max-width: 700px) {
+  .carrossel-palco { aspect-ratio: 4/3; }
+  .carrossel-mini { width: 72px; }
+  .carrossel-seta { width: 40px; height: 40px; }
+}
+
+/* fotos no painel: capa e ordem */
+.grade-fotos { list-style: none; padding: 0; margin: 0 0 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
+.foto-card { background: #fff; border: 1px solid var(--linha); border-radius: 8px; padding: 8px; cursor: grab; }
+.foto-card.arrastando { opacity: .4; }
+.foto-card.alvo { outline: 2px dashed var(--cor); outline-offset: 2px; }
+.foto-card-img { position: relative; aspect-ratio: 4/3; border-radius: 6px; overflow: hidden; background: var(--linha); }
+.foto-card-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.foto-card .selo-capa { background: var(--cor); color: #fff; }
+.foto-card-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.btn-icone { width: 40px; height: 40px; border: 1px solid var(--linha); border-radius: 6px; background: #fff; color: var(--texto); font: inherit; font-size: 1.1rem; cursor: pointer; }
+.btn-icone:disabled { opacity: .35; cursor: default; }
+.btn-peq { padding: 8px 12px; font-size: .9rem; min-height: 40px; }
+.foto-card-remover { margin-top: 4px; }
+.foto-card-remover button { min-height: 40px; }
+.aviso-fotos { min-height: 1.5em; margin: 0 0 8px; font-size: .9rem; color: var(--suave); }
+.aviso-fotos-ok { color: var(--cor); }
+.aviso-fotos-erro { color: #a32; font-weight: 600; }

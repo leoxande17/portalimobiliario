@@ -59,14 +59,28 @@ export async function registrarFotos(propertyId: string, fotos: { path: string; 
     .filter((f) => typeof f?.path === "string" && f.path.startsWith(prefixo) && nomeValido.test(f.path.slice(prefixo.length)))
     .slice(0, 30)
     .map((f) => ({ path: f.path, url: supabase.storage.from("imoveis").getPublicUrl(f.path).data.publicUrl }));
-  const { count } = await supabase.from("property_images").select("id", { count: "exact", head: true }).eq("property_id", propertyId);
-  let ordem = count ?? 0;
+  // As novas vão para o fim; usa a maior posição (não a contagem), que pode ter buracos depois de remover fotos
+  const { data: ultima } = await supabase.from("property_images").select("ordem").eq("property_id", propertyId).order("ordem", { ascending: false }).limit(1).maybeSingle();
+  let ordem = (ultima?.ordem ?? -1) + 1;
   if (validas.length) {
     await supabase.from("property_images").insert(
       validas.map((f) => ({ property_id: propertyId, tenant_id: tenant.id, url: f.url, storage_path: f.path, ordem: ordem++ }))
     );
   }
   revalidatePath(`/admin/imoveis/${propertyId}`);
+}
+
+// Chamada pelo painel ao reordenar as fotos ou escolher a capa (a primeira da lista é a capa)
+export async function ordenarFotos(propertyId: string, ids: string[]): Promise<{ ok: true } | { ok: false; erro: "permissao" | "mudou" | "falha" }> {
+  const { supabase, tenant } = await getContext();
+  if (typeof propertyId !== "string" || !Array.isArray(ids) || ids.length > 200 || ids.some((i) => typeof i !== "string")) return { ok: false, erro: "falha" };
+  const { data: imovel } = await supabase.from("properties").select("id,slug").eq("id", propertyId).eq("tenant_id", tenant.id).maybeSingle();
+  if (!imovel) return { ok: false, erro: "permissao" };
+  const { error } = await supabase.rpc("reordenar_fotos", { pid: propertyId, ids });
+  if (error) return { ok: false, erro: error.code === "42501" ? "permissao" : error.code === "22023" ? "mudou" : "falha" };
+  revalidatePath(`/admin/imoveis/${propertyId}`);
+  revalidatePath("/admin");
+  return { ok: true };
 }
 
 export async function removerFoto(formData: FormData) {

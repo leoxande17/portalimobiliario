@@ -4,11 +4,12 @@ import type { Metadata } from "next";
 import { getContext } from "@/lib/admin";
 import Aviso from "@/lib/Aviso";
 import FormImovel from "../FormImovel";
-import { excluirImovel, removerFoto } from "../actions";
+import { excluirImovel } from "../actions";
 import BotaoConfirmar from "@/lib/BotaoConfirmar";
 import { baseUrl } from "@/lib/site";
 import { rotulo, statusLabel } from "@/lib/format";
 import UploaderFotos from "./UploaderFotos";
+import GerenciarFotos from "./GerenciarFotos";
 import { opcoesEquipe } from "@/lib/equipe";
 
 export const metadata: Metadata = { title: "Editar imóvel" };
@@ -40,18 +41,8 @@ export default async function Editar({ params, searchParams }: { params: Promise
 
       <h2 style={{ marginTop: 40 }}>Fotos</h2>
       <UploaderFotos tenantId={tenant.id} propertyId={imovel.id} />
-      {!fotos.length ? <p className="meta">Nenhuma foto enviada. A primeira foto vira a capa do anúncio.</p> : (
-        <div className="grade">
-          {fotos.map((f: { id: string; url: string }, i: number) => (
-            <form key={f.id} action={removerFoto} className="foto-card">
-              <input type="hidden" name="image_id" value={f.id} />
-              <div className="foto" style={{ aspectRatio: "4/3", borderRadius: 6, overflow: "hidden" }}><img src={f.url} alt={`Foto ${i + 1}`} style={{ width: "100%", height: "100%", objectFit: "cover" }} /></div>
-              {i === 0 && <span className="selo">Capa</span>}
-              <button className="link-discreto" style={{ marginTop: 6 }}>Remover foto</button>
-            </form>
-          ))}
-        </div>
-      )}
+      {/* Recomeça só quando entram ou saem fotos; mudar a ordem não apaga o aviso nem o foco */}
+      <GerenciarFotos key={fotos.map((f: { id: string }) => f.id).sort().join()} propertyId={imovel.id} fotos={fotos} />
 
       {pode("imoveis_excluir") && (
         <form action={excluirImovel} style={{ marginTop: 40, paddingTop: 20, borderTop: "1px solid var(--linha)" }}>

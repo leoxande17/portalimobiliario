@@ -46,6 +46,8 @@ Revisar com os olhos de três pessoas: **o visitante** que procura um imóvel no
 - Contatos têm telefone clicável, link de WhatsApp e e-mail clicável.
 - A lista de imóveis mostra a situação com destaque e leva ao anúncio publicado.
 - A primeira foto é identificada como capa.
+- Capa e ordem das fotos se mudam no painel com botões que funcionam no celular e no teclado (arrastar é só um atalho), e a mudança é salva com aviso.
+- No site, as fotos abrem num carrossel com a capa primeiro, miniaturas logo abaixo, setas, contador, teclado e deslizar no celular.
 
 **Acessibilidade e celular**
 - Contraste mínimo 4.5:1 no texto; foco visível em todos os controles.

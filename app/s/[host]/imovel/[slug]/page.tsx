@@ -8,6 +8,7 @@ import { brl, finalidadeLabel, tipoLabel, waLink } from "@/lib/format";
 import { baseUrl } from "@/lib/site";
 import JsonLd from "@/lib/JsonLd";
 import FormContato from "./FormContato";
+import Carrossel from "./Carrossel";
 
 type P = { params: Promise<{ host: string; slug: string }> };
 
@@ -82,7 +83,7 @@ export default async function Imovel({ params }: P) {
         <Link href="/" className="voltar">← Ver todos os imóveis</Link>
         <h1 style={{ marginBottom: 4 }}>{imovel.titulo}</h1>
         <p className="meta" style={{ marginTop: 0 }}>{[tipoLabel[imovel.tipo as keyof typeof tipoLabel], finalidadeLabel[imovel.finalidade as keyof typeof finalidadeLabel], [imovel.bairro, imovel.cidade, imovel.uf].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</p>
-        {fotos.length > 0 && <div className="galeria fotos">{fotos.map((f, i) => <img key={f.url} src={f.url} alt={`${imovel.titulo}, foto ${i + 1}`} loading={i ? "lazy" : "eager"} />)}</div>}
+        {fotos.length > 0 && <Carrossel fotos={fotos.map((f) => f.url)} titulo={imovel.titulo} />}
         {caracteristicas.length > 0 && (
           <ul className="caracteristicas" aria-label="Características">
             {caracteristicas.map(([v, nome]) => <li key={nome}><b>{v}</b><span>{nome}</span></li>)}

@@ -154,6 +154,25 @@ def _():
     assert pode(U["outra"], f"{T}/{P1}/a.jpg") == "f" and pode(ADM, f"{T}/../{P1}/a.jpg") == "f"
 
 
+@caso("perfis/banco: ordem e capa das fotos seguem o perfil")
+def _():
+    ids = sql(f"""insert into property_images(property_id,tenant_id,url,ordem) values
+      ('{P1}','{T}','https://x.test/a.webp',0), ('{P1}','{T}','https://x.test/b.webp',1) returning id""").splitlines()
+    ids = [i for i in ids if len(i) == 36]
+    nova = "array['" + "','".join(reversed(ids)) + "']::uuid[]"
+    ordem = f"select string_agg(id::text, ',' order by ordem) from property_images where property_id='{P1}'"
+    out, err = como(U["corretor1"], f"select reordenar_fotos('{P1}', {nova}) \\g /dev/null\n{ordem};")
+    assert not err and out == ",".join(reversed(ids)), f"responsável não reordenou: {err or out}"
+    for u in (U["corretor2"], U["outra"], U["inativo"]):
+        assert "sem permissão" in como(u, f"select reordenar_fotos('{P1}', {nova});")[1], f"{u} reordenou fotos alheias"
+    assert "mudou" in como(ADM, f"select reordenar_fotos('{P1}', array['{ids[0]}','{ids[0]}']::uuid[]);")[1], "aceitou lista com foto repetida"
+    assert "mudou" in como(ADM, f"select reordenar_fotos('{P1}', array['{ids[0]}']::uuid[]);")[1], "aceitou lista incompleta"
+    r = requests.post(f"{API}/rest/v1/rpc/reordenar_fotos", headers={"apikey": ANON, "Authorization": f"Bearer {ANON}"},
+                      json={"pid": P1, "ids": ids}, proxies={"http": None, "https": None})
+    assert r.status_code in (401, 403, 404), f"anônimo chamou reordenar_fotos ({r.status_code})"
+    sql(f"delete from property_images where property_id='{P1}'")
+
+
 @caso("segurança: visitante não chama as funções novas")
 def _():
     for f in ("tem_permissao", "minhas_permissoes", "corretores_do_tenant", "pode_editar_imovel", "is_platform_admin"):
@@ -251,6 +270,65 @@ def _():
 @caso("imóveis: gerente vê a coluna Responsável com o nome do corretor")
 def _():
     t = ger.texto("/admin"); assert "Responsável" in t and "Corretor Dois" in t
+
+
+def acao(nome):
+    """Id da server action no build (o painel a chama por JavaScript, não por formulário)."""
+    import glob, re
+    pasta = os.path.join(os.getenv("QA_DIR", "/tmp/qa-portal"), "app/.next/static")
+    for f in glob.glob(f"{pasta}/**/*.js", recursive=True):
+        m = re.search(r'\("([0-9a-f]{40,})",[^)]{0,80}"' + nome + r'"\)', open(f, encoding="utf-8", errors="ignore").read())
+        if m: return m.group(1)
+    raise AssertionError(f"ação {nome} não encontrada no build")
+
+
+def fotos_de(pid):
+    return sql(f"select string_agg(id::text, ',' order by ordem) from property_images where property_id='{pid}'").split(",")
+
+
+@caso("fotos: painel mostra capa, setas e 'Usar como capa'; a ação grava a ordem e segue o perfil")
+def _():
+    ids = [i for i in sql(f"""insert into property_images(property_id,tenant_id,url,ordem) values
+      ('{P1}','{T}','https://x.test/1.webp',0), ('{P1}','{T}','https://x.test/2.webp',1), ('{P1}','{T}','https://x.test/3.webp',2) returning id""").splitlines() if len(i) == 36]
+    try:
+        html = BeautifulSoup(c1.get(f"/admin/imoveis/{P1}").text, "html.parser")
+        cards = html.select("[data-foto]")
+        assert [c["data-foto"] for c in cards] == ids, "painel fora da ordem do banco"
+        assert cards[0].select_one(".selo").get_text(strip=True) == "Capa" and not cards[0].find("button", string="Usar como capa")
+        assert all(c.find("button", string="Usar como capa") for c in cards[1:]), "falta 'Usar como capa'"
+        assert html.find("button", attrs={"aria-label": "Mover foto 1 para antes"}).has_attr("disabled")
+        aid = acao("ordenarFotos")
+        def chamar(ses, ordem):
+            return ses.s.post(APP + f"/admin/imoveis/{P1}", data=json.dumps([P1, ordem]),
+                              headers={"Host": HOST, "Next-Action": aid, "Content-Type": "text/plain;charset=UTF-8", "Accept": "text/x-component"})
+        nova = [ids[2], ids[0], ids[1]]
+        r = chamar(c1, nova); assert r.status_code == 200 and '"ok":true' in r.text, f"responsável não salvou: {r.status_code} {r.text[-120:]}"
+        assert fotos_de(P1) == nova, "banco não gravou a nova ordem"
+        assert BeautifulSoup(c1.get(f"/admin/imoveis/{P1}").text, "html.parser").select("[data-foto]")[0]["data-foto"] == ids[2], "capa não mudou no painel"
+        r = chamar(c2, ids); assert '"permissao"' in r.text and fotos_de(P1) == nova, "corretor 2 reordenou fotos do colega"
+        r = chamar(c1, [ids[0], ids[1]]); assert '"mudou"' in r.text and fotos_de(P1) == nova, "aceitou lista incompleta"
+        r = chamar(adm, ids); assert '"ok":true' in r.text and fotos_de(P1) == ids, "administrador não reordenou"
+    finally:
+        sql(f"delete from property_images where property_id='{P1}'")
+
+
+@caso("público: carrossel com a capa na foto grande e miniaturas na ordem escolhida")
+def _():
+    slug, pid = sql("select slug||' '||id from properties where status='publicado' order by slug limit 1").split()
+    tid = sql(f"select tenant_id from properties where id='{pid}'")
+    sql(f"""insert into property_images(property_id,tenant_id,url,ordem) values
+      ('{pid}','{tid}','https://x.test/b.webp',1), ('{pid}','{tid}','https://x.test/a.webp',0), ('{pid}','{tid}','https://x.test/c.webp',2)""")
+    try:
+        dom = sql(f"select domain from tenant_domains where tenant_id='{tid}' and principal")
+        html = BeautifulSoup(requests.get(APP + f"/imovel/{slug}", headers={"Host": dom}, proxies={"http": None, "https": None}).text, "html.parser")
+        grande = html.select_one(".carrossel-palco img"); assert grande and grande["src"].endswith("/a.webp"), "foto grande não é a capa"
+        minis = [i["src"].rsplit("/", 1)[1] for i in html.select(".carrossel-mini img")]
+        assert minis == ["a.webp", "b.webp", "c.webp"], f"miniaturas fora de ordem: {minis}"
+        assert html.select_one(".carrossel-mini")["aria-current"] == "true"
+        assert html.find("button", attrs={"aria-label": "Próxima foto"}) and "1 / 3" in html.select_one(".carrossel-contador").get_text()
+        og = html.find("meta", property="og:image"); assert og and og["content"].endswith("/a.webp"), "og:image não é a capa"
+    finally:
+        sql(f"delete from property_images where property_id='{pid}'")
 
 
 for s, n, d in res: print(f"{s:5} {n}" + (f"  -> {d}" if d else ""))
