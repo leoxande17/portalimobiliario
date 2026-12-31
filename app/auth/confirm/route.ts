@@ -14,5 +14,8 @@ export async function GET(req: NextRequest) {
   let ok = false;
   if (token_hash && type && TIPOS.includes(type)) ok = !(await supabase.auth.verifyOtp({ type, token_hash })).error;
   else if (code) ok = !(await supabase.auth.exchangeCodeForSession(code)).error;
-  return NextResponse.redirect(new URL(ok ? "/admin/conta?definir=1" : "/admin/login?erro=convite", req.url));
+  if (!ok) return NextResponse.redirect(new URL("/admin/login?erro=convite", req.url));
+  // O organizador da plataforma define a senha na área dele (o painel das imobiliárias o leva para lá)
+  const { data: plataforma } = await supabase.rpc("is_platform_admin");
+  return NextResponse.redirect(new URL(plataforma === true ? "/admin/plataforma/conta?definir=1" : "/admin/conta?definir=1", req.url));
 }

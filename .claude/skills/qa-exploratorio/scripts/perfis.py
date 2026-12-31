@@ -225,21 +225,64 @@ def _():
     assert sql("select count(*) from tenants where slug='invasora'") == "0", "corretor criou imobiliária"
 
 
-@caso("equipe: convidar com nome, telefone e CRECI; editar perfil e situação")
+@caso("plataforma: organizador cadastra, edita, desativa e remove usuário de uma imobiliária")
 def _():
-    r = adm.enviar("/admin/equipe", "Convidar", {"email": "novo@perfis.test", "nome": "Novo QA", "papel": "corretor", "telefone": "43999990000", "creci": "12345-F"})
-    assert "ok=convidado" in r.headers["location"]
+    r = plat.enviar(f"/admin/plataforma/{T}", "Cadastrar usuário", {"email": "novo@perfis.test", "nome": "Novo QA", "papel": "corretor", "telefone": "43999990000", "creci": "12345-F"})
+    assert "ok=convidado" in r.headers.get("location", ""), r.headers.get("location")
     uid = sql("select id from auth.users where email='novo@perfis.test'")
-    assert sql(f"select nome||'/'||telefone||'/'||creci||'/'||ativo from memberships where user_id='{uid}'") == "Novo QA/43999990000/12345-F/true"
-    r = adm.enviar(f"/admin/equipe/{uid}", "Salvar", {"papel": "gerente", "ativo": "nao"})
-    assert sql(f"select papel||'/'||ativo from memberships where user_id='{uid}'") == "gerente/false"
-    assert "Inativo" in adm.texto("/admin/equipe")
+    assert sql(f"select nome||'/'||telefone||'/'||creci||'/'||papel||'/'||ativo from memberships where user_id='{uid}' and tenant_id='{T}'") == "Novo QA/43999990000/12345-F/corretor/true"
+    assert "Usuário cadastrado" in plat.texto(r.headers["location"])
+    r = plat.enviar(f"/admin/plataforma/{T}/usuario/{uid}", "Salvar", {"papel": "gerente", "ativo": "nao", "creci": "999-J"})
+    assert "ok=atualizado" in r.headers.get("location", "") and sql(f"select papel||'/'||ativo||'/'||creci from memberships where user_id='{uid}'") == "gerente/false/999-J"
+    assert "Inativo" in plat.texto(f"/admin/plataforma/{T}")
+    # o organizador também muda o administrador da imobiliária
+    plat.enviar(f"/admin/plataforma/{T}/usuario/{ADM}", "Salvar", {"nome": "Admin Acme"})
+    assert sql(f"select nome||'/'||papel||'/'||ativo from memberships where user_id='{ADM}'") == "Admin Acme/admin/true"
+    sql(f"update properties set responsavel_id='{uid}' where id='{P2}'")
+    r = plat.enviar(f"/admin/plataforma/{T}", "Remover", {"user_id": uid})
+    assert "ok=removido" in r.headers.get("location", "") and sql(f"select count(*) from memberships where user_id='{uid}'") == "0"
+    assert sql(f"select coalesce(responsavel_id::text,'nulo') from properties where id='{P2}'") == "nulo", "imóvel ficou com responsável removido"
+    sql(f"update properties set responsavel_id='{U['corretor2']}' where id='{P2}'")
 
 
-@caso("equipe: administrador não se rebaixa nem se desativa")
+@caso("plataforma: e-mail de outra imobiliária e usuário de outra imobiliária pela URL são recusados")
 def _():
-    r = adm.enviar(f"/admin/equipe/{ADM}", "Salvar", {"papel": "corretor", "ativo": "nao"})
-    assert "erro=voce" in r.headers["location"] and sql(f"select papel||'/'||ativo from memberships where user_id='{ADM}'") == "admin/true"
+    r = plat.enviar(f"/admin/plataforma/{T}", "Cadastrar usuário", {"email": "outra@perfis.test"})
+    assert "erro=outra" in r.headers.get("location", "") and sql(f"select count(*) from memberships where user_id='{U['outra']}'") == "1"
+    assert plat.get(f"/admin/plataforma/{T}/usuario/{U['outra']}").status_code == 404
+    r = plat.enviar(f"/admin/plataforma/{T}/usuario/{U['corretor1']}", "Salvar", {"id": OUTRA})
+    assert "erro=salvar" in r.headers.get("location", ""), "editou usando a imobiliária errada"
+
+
+@caso("equipe: administrador da imobiliária só vê a equipe, sem cadastrar, editar nem remover")
+def _():
+    html = BeautifulSoup(adm.get("/admin/equipe").text, "html.parser"); t = html.get_text(" ", strip=True)
+    assert "Corretor Um" in t and "organizador da plataforma" in t
+    textos = [f.get_text(" ", strip=True) for f in html.find_all("form")]
+    assert textos == ["Sair"], f"equipe ainda tem formulários: {textos}"
+    assert adm.get(f"/admin/equipe/{U['corretor1']}").status_code == 404, "tela de editar membro ainda existe"
+    # um administrador que reenvie o formulário da plataforma é barrado antes de gravar
+    soup = BeautifulSoup(plat.get(f"/admin/plataforma/{T}").text, "html.parser")
+    form = next(f for f in soup.find_all("form") if "Cadastrar usuário" in f.get_text())
+    dados = {i["name"]: i.get("value", "") for i in form.find_all(["input", "select"]) if i.get("name")}
+    dados.update({"email": "intruso@perfis.test", "papel": "admin"})
+    for s in (adm, ger):
+        r = s.s.post(APP + f"/admin/plataforma/{T}", files={k: (None, v) for k, v in dados.items()}, headers={"Host": HOST}, allow_redirects=False)
+        assert "erro=permissao" in r.headers.get("location", ""), f"{r.status_code} {r.headers.get('location')}"
+    assert sql("select count(*) from auth.users where email='intruso@perfis.test'") == "0", "administrador da imobiliária criou usuário"
+
+
+@caso("plataforma: organizador cai direto na plataforma, mesmo com vínculo a uma imobiliária")
+def _():
+    sql(f"insert into memberships(user_id,tenant_id,papel) values ('{U['plat']}','{OUTRA}','admin')")
+    try:
+        for path in ("/admin", "/admin/imoveis/novo", "/admin/equipe", "/admin/conta"):
+            assert plat.get(path).headers.get("location", "").endswith("/admin/plataforma"), f"{path} não levou à plataforma"
+        t = plat.texto("/admin/plataforma"); assert "Meu painel" not in t and "Conta" in t
+        assert "Nova senha" in plat.texto("/admin/plataforma/conta")
+        assert "erro=permissao" in adm.get("/admin/plataforma/conta").headers.get("location", "")
+    finally:
+        sql(f"delete from memberships where user_id='{U['plat']}'")
 
 
 @caso("equipe: membro inativo não entra no painel")

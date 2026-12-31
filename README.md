@@ -25,17 +25,17 @@ Plataforma multi-tenant: imobiliárias anunciam imóveis para venda e locação,
    ```
 
 ## Perfis
-- **Administrador da plataforma** (`platform_admins`): em `/admin/plataforma` cadastra, edita e desativa imobiliárias e convida o primeiro administrador de cada uma. Cada imobiliária nova ganha o subdomínio `slug.<domínio da plataforma>`; sem `VERCEL_TOKEN`, adicione esse subdomínio no projeto da Vercel (ou um domínio curinga `*.imobtech.site`).
-- **Administrador da imobiliária:** tudo na própria imobiliária, inclusive Marca, Domínios, Equipe e Perfis.
+- **Administrador da plataforma** (`platform_admins`): em `/admin/plataforma` cadastra, edita e desativa imobiliárias e é o único que cadastra, edita, desativa e remove os usuários de cada uma (administrador, gerente e corretor). Ao entrar no `/admin`, vai direto para essa área, mesmo que tenha vínculo com alguma imobiliária. Cada imobiliária nova ganha o subdomínio `slug.<domínio da plataforma>`; sem `VERCEL_TOKEN`, adicione esse subdomínio no projeto da Vercel (ou um domínio curinga `*.imobtech.site`).
+- **Administrador da imobiliária:** tudo na própria imobiliária, inclusive Marca, Domínios e Perfis. Em Equipe só vê quem está cadastrado.
 - **Gerente** e **Corretor:** o que cada um pode fazer é configurado em **Perfis** (tabela `role_permissions`). Padrão: gerente vê e edita tudo; corretor cadastra e edita só os imóveis em que é responsável, publica, e vê só os contatos desses imóveis.
 - As regras valem no banco (RLS, gatilho `properties_regras_perfil` e políticas do Storage), não só nas telas. Membro inativo ou de imobiliária desativada não entra no painel.
 
 ## Painel (`/admin`)
 - **Imóveis e contatos:** conforme o perfil (ver acima). As fotos são reduzidas no navegador (1600 px, WebP) e enviadas direto ao Storage. Salve o imóvel antes de adicionar fotos.
-- **Marca, Domínios e Equipe:** só administradores. Configure `SUPABASE_SERVICE_ROLE_KEY` (somente servidor) para verificar domínios e gerenciar a equipe.
+- **Marca, Domínios e Equipe:** só administradores (Equipe é só leitura). Configure `SUPABASE_SERVICE_ROLE_KEY` (somente servidor) para verificar domínios e gerenciar os usuários.
 - **Convites:** no Supabase, em Authentication > Email Templates > Invite user, troque o link por
   `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite` e defina o Site URL como o domínio da plataforma.
-  Quem aceita o convite cai em `/admin/conta` para criar a senha.
+  Quem aceita o convite cai em `/admin/conta` para criar a senha (o organizador da plataforma, em `/admin/plataforma/conta`).
   "Esqueci minha senha" (`/admin/recuperar`) envia um link que também leva a `/admin/conta`. No Supabase Auth, o endereço da plataforma (ex.: `https://www.imobtech.site/auth/confirm`) precisa estar em Redirect URLs.
 
 ## Domínios

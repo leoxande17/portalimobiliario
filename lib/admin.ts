@@ -30,15 +30,16 @@ export async function getContext() {
     supabase.from("memberships").select("papel, ativo, tenants(id,nome,slug,ativo)").eq("user_id", user.id).limit(1).maybeSingle(),
     ehAdminPlataforma(supabase),
   ]);
+  // O organizador da plataforma usa só a área da plataforma, mesmo que tenha vínculo com alguma imobiliária
+  if (plataforma) redirect("/admin/plataforma");
   const tenant = m?.tenants as unknown as { id: string; nome: string; slug: string; ativo: boolean } | null | undefined;
   if (!m || !m.ativo || !tenant || !tenant.ativo) {
-    if (plataforma) redirect("/admin/plataforma");
     redirect(`/admin/login?erro=${!m ? "semacesso" : !m.ativo ? "inativo" : "imobiliaria"}`);
   }
   const papel = m.papel as Papel;
   const { data: perms } = await supabase.rpc("minhas_permissoes", { t: tenant.id });
   const permissoes = new Set((perms as Permissao[] | null) ?? []);
-  return { supabase, user, tenant, papel, plataforma, pode: (p: Permissao) => permissoes.has(p) };
+  return { supabase, user, tenant, papel, pode: (p: Permissao) => permissoes.has(p) };
 }
 
 // Para telas e ações restritas a administradores da imobiliária

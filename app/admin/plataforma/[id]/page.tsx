@@ -4,16 +4,20 @@ import type { Metadata } from "next";
 import { exigirPlataforma, papelLabel, type Papel } from "@/lib/admin";
 import Aviso from "@/lib/Aviso";
 import BotaoEnviar from "@/lib/BotaoEnviar";
+import BotaoConfirmar from "@/lib/BotaoConfirmar";
+import { foneBR } from "@/lib/format";
 import { baseUrl } from "@/lib/site";
 import { serviceClient } from "@/lib/supabase/admin";
-import { convidarAdministrador, salvarImobiliaria } from "../actions";
+import { convidarUsuario, removerUsuario, salvarImobiliaria } from "../actions";
 
 export const metadata: Metadata = { title: "Imobiliária" };
 
 const msgs: Record<string, string> = {
   "ok=criada": "Imobiliária cadastrada. O administrador recebe um e-mail para criar a senha.",
   "ok=salva": "Alterações salvas.",
-  "ok=convidado": "Administrador adicionado. Se ainda não tinha conta, recebe um e-mail para criar a senha.",
+  "ok=convidado": "Usuário cadastrado. Se ainda não tinha conta, recebe um e-mail para criar a senha.",
+  "ok=atualizado": "Dados do usuário salvos.",
+  "ok=removido": "Acesso removido. Os imóveis dessa pessoa continuam na imobiliária, sem responsável.",
   "erro=nome": "Informe o nome da imobiliária.",
   "erro=salvar": "Não foi possível salvar. Tente novamente.",
   "erro=email": "E-mail inválido.",
@@ -21,7 +25,7 @@ const msgs: Record<string, string> = {
   "erro=outra": "Esse e-mail já está vinculado a outra imobiliária. Cada usuário pertence a uma só.",
 };
 
-type Membro = { user_id: string; email: string; papel: Papel; nome: string | null; ativo: boolean; convite_pendente: boolean };
+export type Membro = { user_id: string; email: string; papel: Papel; nome: string | null; telefone: string | null; creci: string | null; ativo: boolean; convite_pendente: boolean };
 
 export default async function Imobiliaria({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; erro?: string; criada?: string }> }) {
   const { id } = await params;
@@ -56,31 +60,50 @@ export default async function Imobiliaria({ params, searchParams }: { params: Pr
         <div style={{ alignSelf: "end" }}><BotaoEnviar>Salvar</BotaoEnviar></div>
       </form>
 
-      <h2 className="subtitulo">Equipe</h2>
+      <h2 className="subtitulo">Usuários</h2>
+      <p className="ajuda">Só você cadastra, edita e desativa os usuários desta imobiliária. O administrador dela vê a equipe, mas não muda nada aqui.</p>
+      <form action={convidarUsuario} className="form-imovel">
+        <input type="hidden" name="id" value={t.id} />
+        <label>E-mail<span className="obrig" aria-hidden="true"> *</span><input className="campo" name="email" type="email" placeholder="email@exemplo.com" required maxLength={160} /></label>
+        <label>Nome<input className="campo" name="nome" maxLength={120} placeholder="Nome completo" /></label>
+        <label>Perfil
+          <select className="campo" name="papel" defaultValue={equipe.length ? "corretor" : "admin"}>
+            <option value="corretor">Corretor</option>
+            <option value="gerente">Gerente</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </label>
+        <label>Telefone<input className="campo" name="telefone" type="tel" maxLength={30} placeholder="(43) 99999-0000" /></label>
+        <label>CRECI<input className="campo" name="creci" maxLength={30} placeholder="Ex.: 12345-F" /></label>
+        <div style={{ alignSelf: "end" }}><BotaoEnviar enviando="Cadastrando…">Cadastrar usuário</BotaoEnviar></div>
+      </form>
+      <p className="meta">A pessoa recebe um e-mail para criar a senha.</p>
       {equipe.length ? (
         <table className="tabela cartoes">
-          <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Situação</th></tr></thead>
+          <thead><tr><th>Nome</th><th>Telefone</th><th>CRECI</th><th>Perfil</th><th>Situação</th><th></th></tr></thead>
           <tbody>
             {equipe.map((m) => (
               <tr key={m.user_id}>
-                <td>{m.nome ?? "—"}</td>
-                <td data-rotulo="E-mail">{m.email}</td>
+                <td>
+                  <Link href={`/admin/plataforma/${t.id}/usuario/${m.user_id}`}><b>{m.nome || m.email}</b></Link>
+                  {m.nome && <><br /><span className="meta">{m.email}</span></>}
+                </td>
+                <td data-rotulo="Telefone">{m.telefone ? foneBR(m.telefone) : "—"}</td>
+                <td data-rotulo="CRECI">{m.creci || "—"}</td>
                 <td data-rotulo="Perfil">{papelLabel[m.papel] ?? m.papel}</td>
-                <td data-rotulo="Situação">{!m.ativo ? "Inativo" : m.convite_pendente ? "Convite pendente" : "Ativo"}</td>
+                <td data-rotulo="Situação">
+                  <span className={`selo ${m.ativo ? "selo-publicado" : "selo-arquivado"}`}>{m.ativo ? "Ativo" : "Inativo"}</span>
+                  {m.convite_pendente && <><br /><span className="meta">Convite pendente</span></>}
+                </td>
+                <td className="sem-rotulo">
+                  <Link href={`/admin/plataforma/${t.id}/usuario/${m.user_id}`} className="meta">Editar</Link>
+                  <form action={removerUsuario}><input type="hidden" name="id" value={t.id} /><input type="hidden" name="user_id" value={m.user_id} /><BotaoConfirmar rotulo="Remover" /></form>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
-      ) : <p className="meta">Ninguém na equipe ainda. Adicione o administrador abaixo.</p>}
-
-      <h2 className="subtitulo">Adicionar administrador</h2>
-      <p className="ajuda">O administrador da imobiliária cadastra o resto da equipe em Equipe, no painel dela.</p>
-      <form action={convidarAdministrador} className="form-imovel">
-        <input type="hidden" name="id" value={t.id} />
-        <label>E-mail<span className="obrig" aria-hidden="true"> *</span><input className="campo" name="email" type="email" required maxLength={160} /></label>
-        <label>Nome<input className="campo" name="nome" maxLength={120} /></label>
-        <div style={{ alignSelf: "end" }}><BotaoEnviar enviando="Enviando…">Adicionar</BotaoEnviar></div>
-      </form>
+      ) : <p className="meta">Ninguém cadastrado ainda. Comece pelo administrador da imobiliária.</p>}
     </>
   );
 }

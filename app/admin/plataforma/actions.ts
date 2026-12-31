@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { exigirPlataforma } from "@/lib/admin";
 import { serviceClient } from "@/lib/supabase/admin";
-import { lerDadosMembro, vincularPorEmail } from "@/lib/convite";
+import { lerDadosMembro, lerPapel, vincularPorEmail } from "@/lib/convite";
 import { dominioBase, slugify, slugValido } from "@/lib/subdominio";
 import { vercelAddDomain } from "@/lib/vercel";
 
@@ -56,12 +56,47 @@ export async function alternarImobiliaria(formData: FormData) {
   redirect(`/admin/plataforma?ok=${ativo ? "ativada" : "desativada"}`);
 }
 
-export async function convidarAdministrador(formData: FormData) {
+async function imobiliariaExiste(id: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
+  const { data } = await serviceClient().from("tenants").select("id").eq("id", id).maybeSingle();
+  return !!data;
+}
+
+function voltaImobiliaria(id: string, q: string): never {
+  revalidatePath(`/admin/plataforma/${id}`);
+  redirect(`/admin/plataforma/${id}?${q}`);
+}
+
+// Usuários das imobiliárias: só o organizador da plataforma cria, edita e remove
+export async function convidarUsuario(formData: FormData) {
   await exigirPlataforma();
   const id = String(formData.get("id") ?? "");
-  const { data: t } = await serviceClient().from("tenants").select("id").eq("id", id).maybeSingle();
-  if (!t) redirect("/admin/plataforma?erro=salvar");
-  const r = await vincularPorEmail(id, String(formData.get("email") ?? ""), "admin", lerDadosMembro(formData));
-  revalidatePath(`/admin/plataforma/${id}`);
-  redirect(`/admin/plataforma/${id}?${r === "ok" ? "ok=convidado" : `erro=${r}`}`);
+  if (!(await imobiliariaExiste(id))) redirect("/admin/plataforma?erro=salvar");
+  const r = await vincularPorEmail(id, String(formData.get("email") ?? ""), lerPapel(formData.get("papel")), lerDadosMembro(formData));
+  voltaImobiliaria(id, r === "ok" ? "ok=convidado" : `erro=${r}`);
+}
+
+export async function atualizarUsuario(formData: FormData) {
+  await exigirPlataforma();
+  const id = String(formData.get("id") ?? "");
+  const uid = String(formData.get("user_id") ?? "");
+  const ativo = formData.get("ativo") !== "nao";
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f-]{36}$/i.test(uid)) redirect("/admin/plataforma?erro=salvar");
+  const { data, error } = await serviceClient().from("memberships")
+    .update({ ...lerDadosMembro(formData), papel: lerPapel(formData.get("papel")), ativo })
+    .eq("user_id", uid).eq("tenant_id", id).select("user_id");
+  if (error || !data?.length) redirect(`/admin/plataforma/${id}/usuario/${uid}?erro=salvar`);
+  voltaImobiliaria(id, "ok=atualizado");
+}
+
+export async function removerUsuario(formData: FormData) {
+  await exigirPlataforma();
+  const id = String(formData.get("id") ?? "");
+  const uid = String(formData.get("user_id") ?? "");
+  if (!(await imobiliariaExiste(id)) || !/^[0-9a-f-]{36}$/i.test(uid)) redirect("/admin/plataforma?erro=salvar");
+  const svc = serviceClient();
+  // Os imóveis dele continuam na imobiliária, sem responsável. A conta de acesso não é apagada.
+  await svc.from("properties").update({ responsavel_id: null }).eq("tenant_id", id).eq("responsavel_id", uid);
+  await svc.from("memberships").delete().eq("user_id", uid).eq("tenant_id", id);
+  voltaImobiliaria(id, "ok=removido");
 }

@@ -7,14 +7,14 @@ import { sair } from "../login/actions";
 export const metadata: Metadata = { title: { default: "Painel", template: "%s · Painel" }, robots: { index: false } };
 
 export default async function PainelLayout({ children }: { children: React.ReactNode }) {
-  const { tenant, papel, plataforma } = await getContext();
+  const { tenant, papel } = await getContext();
   return (
     <>
       <header className="topo">
         <div className="wrap">
           <Link href="/admin" className="marca">{tenant.nome}</Link>
           <nav aria-label="Menu do painel">
-            <NavPainel admin={papel === "admin"} plataforma={plataforma} />
+            <NavPainel admin={papel === "admin"} />
             <form action={sair}><button className="link-discreto">Sair</button></form>
           </nav>
         </div>

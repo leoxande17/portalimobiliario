@@ -289,24 +289,38 @@ with sync_playwright() as p:
         assert "permission denied" in sql_erro(pre + " update tenants set slug='outro' where slug='acme'"), "conseguiu trocar o slug"
         assert sql_erro(pre + " update tenants set nome=nome where slug='acme'") == "", "não consegue mais editar a marca"
         assert "property_images_url_http" in sql_erro(pre + " insert into property_images(property_id,tenant_id,url,ordem) select id,tenant_id,'javascript:alert(1)',99 from properties where slug='apto-centro-2q'"), "aceitou endereço de foto perigoso"
-    @caso("equipe: convidar corretor, aceitar e-mail e criar senha")
+    @caso("plataforma: organizador cadastra corretor, que aceita o e-mail e cria a senha")
     def _():
+        import requests
+        chave = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+        requests.post(f"{API}/auth/v1/admin/users", json={"email": "plat@acme.test", "password": SENHA, "email_confirm": True},
+                      headers={"Authorization": f"Bearer {chave}", "apikey": chave}, proxies={"http": None, "https": None})
+        sql("insert into platform_admins select id from auth.users where email='plat@acme.test' on conflict do nothing")
+        cp = br.new_context(); cp.set_default_timeout(6000); p = cp.new_page(); estado["plat"] = p
+        p.goto(ADMIN + "/admin/login"); p.fill("input[name=email]", "plat@acme.test"); p.fill("input[name=senha]", SENHA)
+        p.get_by_role("button", name="Entrar").click(); p.wait_for_url(re.compile(r"/admin/plataforma")); espera(p)
+        p.get_by_role("link", name=re.compile("Acme")).first.click(); espera(p)
         open(os.getenv("QA_DIR", "/tmp/qa-portal") + "/mail.txt", "w").close()
-        pg.goto(ADMIN + "/admin/equipe"); tem(pg, EMAIL); pg.fill("input[name=email]", "corretor@acme.test")
-        pg.get_by_role("button", name="Convidar").click(); espera(pg); tem(pg, "Pronto")
+        p.fill("input[name=email]", "corretor@acme.test"); p.fill("input[name=nome]", "Corretor QA")
+        p.get_by_role("button", name="Cadastrar usuário").click(); espera(p); tem(p, "Usuário cadastrado")
         corpo = quopri.decodestring(open(os.getenv("QA_DIR", "/tmp/qa-portal") + "/mail.txt", "rb").read()).decode("utf-8", "ignore")
         link = re.search(r'href="([^"]+/auth/confirm[^"]+)"', corpo).group(1).replace("&amp;", "&")
         c2 = br.new_context(); c2.set_default_timeout(6000); q = c2.new_page(); estado["c2"] = q
         q.goto(link); espera(q); tem(q, "Defina a sua senha"); q.fill("input[name=senha]", "curta123456"); q.get_by_role("button", name="Salvar senha").click(); espera(q); tem(q, "Senha atualizada")
+    @caso("equipe: administrador da imobiliária vê a equipe, sem botão de convidar")
+    def _():
+        pg.goto(ADMIN + "/admin/equipe"); espera(pg); tem(pg, "Corretor QA"); tem(pg, "organizador da plataforma")
+        assert pg.get_by_role("button", name=re.compile("Convidar|Remover|Cadastrar")).count() == 0, "equipe ainda deixa mexer nos usuários"
     @caso("permissões: corretor não vê nem abre telas de admin")
     def _():
         q = estado["c2"]; q.goto(ADMIN + "/admin"); assert q.get_by_role("link", name="Marca").count() == 0
         q.goto(ADMIN + "/admin/marca"); espera(q); tem(q, "permissão")
-    @caso("equipe: remover membro revoga o acesso")
+    @caso("plataforma: remover usuário revoga o acesso")
     def _():
-        pg.goto(ADMIN + "/admin/equipe"); pg.locator("tr", has_text="corretor@").get_by_role("button", name="Remover").click(); espera(pg)
-        conf = pg.get_by_role("button", name=re.compile("Confirmar"))
-        if conf.count(): conf.click(); espera(pg)
+        p = estado["plat"]; p.locator("tr", has_text="corretor@").get_by_role("button", name="Remover").click()
+        conf = p.get_by_role("button", name=re.compile("Confirmar"))
+        if conf.count(): conf.click(); espera(p)
+        tem(p, "Acesso removido")
         q = estado["c2"]; q.goto(ADMIN + "/admin"); espera(q); tem(q, "não está vinculado")
     @caso("celular: sem rolagem horizontal")
     def _():
