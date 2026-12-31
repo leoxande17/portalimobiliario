@@ -1,8 +1,10 @@
 import { salvarImovel } from "./actions";
 import BotaoEnviar from "@/lib/BotaoEnviar";
 import { finalidadeLabel, statusLabel, tipoLabel } from "@/lib/format";
+import { gruposComodidades, temCondominio } from "@/lib/comodidades";
+import CampoCondominio from "./CampoCondominio";
 
-type Imovel = Record<string, string | number | null | undefined>;
+type Imovel = Record<string, string | number | string[] | null | undefined>;
 export type OpcaoEquipe = { user_id: string; nome: string };
 
 // equipe: lista para escolher o corretor responsável (só para quem pode atribuir)
@@ -16,6 +18,8 @@ export default function FormImovel({ imovel, equipe, podePublicar = true, respon
       {Object.entries(mapa).map(([valor, nome]) => <option key={valor} value={valor}>{nome}</option>)}
     </select>
   );
+  const salvas = imovel?.comodidades;
+  const comodidades: string[] = Array.isArray(salvas) ? salvas : [];
   const obrig = <span className="obrig" aria-hidden="true"> *</span>;
   return (
     <form action={salvarImovel} className="form-imovel">
@@ -41,8 +45,14 @@ export default function FormImovel({ imovel, equipe, podePublicar = true, respon
         </label>
       )}
       <label>Preço (R$){obrig}<input className="campo" name="preco" type="number" step="any" min={0} inputMode="decimal" defaultValue={v("preco")} required /><span className="ajuda">Na locação, o valor mensal.</span></label>
-      <label>Condomínio (R$)<input className="campo" name="condominio" type="number" step="any" min={0} inputMode="decimal" defaultValue={v("condominio")} /></label>
+      <CampoCondominio valorInicial={v("condominio")} visivelInicial={!imovel || temCondominio(String(v("tipo")), comodidades) || v("condominio") !== ""} />
       <label>IPTU (R$)<input className="campo" name="iptu" type="number" step="any" min={0} inputMode="decimal" defaultValue={v("iptu")} /></label>
+      <label>O valor do IPTU é
+        <select className="campo" name="iptu_periodo" defaultValue={String(v("iptu_periodo") || "anual")}>
+          <option value="anual">Por ano (total do carnê)</option>
+          <option value="mensal">Por mês</option>
+        </select>
+      </label>
       <label>Quartos<input className="campo" name="quartos" type="number" min={0} inputMode="numeric" defaultValue={v("quartos")} /></label>
       <label>Banheiros<input className="campo" name="banheiros" type="number" min={0} inputMode="numeric" defaultValue={v("banheiros")} /></label>
       <label>Vagas<input className="campo" name="vagas" type="number" min={0} inputMode="numeric" defaultValue={v("vagas")} /></label>
@@ -52,6 +62,22 @@ export default function FormImovel({ imovel, equipe, podePublicar = true, respon
       <label>Bairro<input className="campo" name="bairro" defaultValue={v("bairro")} /></label>
       <label>Cidade<input className="campo" name="cidade" defaultValue={v("cidade")} /></label>
       <label>UF<input className="campo" name="uf" maxLength={2} placeholder="PR" defaultValue={v("uf")} style={{ textTransform: "uppercase" }} /></label>
+      <fieldset className="full comodidades-form">
+        <legend>Comodidades</legend>
+        <p className="ajuda">Marque o que o imóvel e o condomínio oferecem. Aparece no anúncio e nos filtros do site.</p>
+        {gruposComodidades.map((g) => (
+          <div key={g.grupo} role="group" aria-label={g.grupo}>
+            <h3>{g.grupo}</h3>
+            <div className="opcoes">
+              {Object.entries(g.itens).map(([valor, nome]) => (
+                <label key={valor} className="opcao">
+                  <input type="checkbox" name="comodidades" value={valor} defaultChecked={comodidades.includes(valor)} /> {nome}
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+      </fieldset>
       <div className="full"><BotaoEnviar>Salvar imóvel</BotaoEnviar> <span className="ajuda" style={{ display: "inline" }}><span className="obrig">*</span> obrigatório</span></div>
     </form>
   );

@@ -79,11 +79,15 @@ class Sessao:
             if i.name == "input" and i.get("type") in ("checkbox", "radio") and i.get("checked") is None: continue
             if i.name == "select":
                 o = i.find("option", selected=True) or i.find("option"); dados[n] = o.get("value", o.text) if o else ""
+            elif i.name == "input" and i.get("type") == "checkbox" and n in dados:
+                # várias caixas com o mesmo nome (ex.: comodidades) viram uma lista
+                dados[n] = (dados[n] if isinstance(dados[n], list) else [dados[n]]) + [i.get("value", "on")]
             else:
                 dados[n] = i.get("value", "on" if i.get("type") == "checkbox" else "")
         for t in tirar: dados.pop(t, None)
         dados.update(campos)
-        return self.s.post(APP + path, files={k: (None, v) for k, v in dados.items()}, headers={"Host": HOST}, allow_redirects=False)
+        partes = [(k, (None, x)) for k, v in dados.items() for x in (v if isinstance(v, list) else [v])]
+        return self.s.post(APP + path, files=partes, headers={"Host": HOST}, allow_redirects=False)
 
 
 # --- dados: uma imobiliária extra e um usuário por perfil ---
@@ -329,6 +333,73 @@ def _():
         og = html.find("meta", property="og:image"); assert og and og["content"].endswith("/a.webp"), "og:image não é a capa"
     finally:
         sql(f"delete from property_images where property_id='{pid}'")
+
+
+# --- comodidades, condomínio e IPTU ---
+SITE_HOST = sql(f"select domain from tenant_domains where tenant_id='{T}' and principal")
+
+
+def site(path):
+    return BeautifulSoup(requests.get(APP + path, headers={"Host": SITE_HOST}, proxies={"http": None, "https": None}).text, "html.parser")
+
+
+@caso("comodidades: painel grava comodidades, condomínio e IPTU por mês e mostra o que foi salvo")
+def _():
+    r = c1.enviar(f"/admin/imoveis/{P1}", "Salvar imóvel", {"tipo": "apartamento", "condominio": "650", "iptu": "95,50", "iptu_periodo": "mensal",
+                                                            "comodidades": ["piscina", "elevador", "playground", "invasao"]})
+    assert "ok=1" in r.headers.get("location", ""), f"não salvou: {r.status_code} {r.headers.get('location')}"
+    assert sql(f"select comodidades::text||'|'||condominio||'|'||iptu||'|'||iptu_periodo from properties where id='{P1}'") == "{piscina,playground,elevador}|650.00|95.50|mensal", \
+        "banco não gravou (ou guardou chave desconhecida)"
+    html = BeautifulSoup(c1.get(f"/admin/imoveis/{P1}").text, "html.parser")
+    marcadas = sorted(i["value"] for i in html.select("input[name=comodidades][checked]"))
+    assert marcadas == ["elevador", "piscina", "playground"], f"tela marca {marcadas}"
+    assert html.select_one("select[name=iptu_periodo] option[selected]")["value"] == "mensal", "período do IPTU não ficou selecionado"
+    assert html.find("legend", string="Comodidades") and html.find("h3", string="Lazer"), "faltam o grupo e os títulos"
+    # desmarcar tudo também grava
+    c1.enviar(f"/admin/imoveis/{P1}", "Salvar imóvel", {}, tirar=("comodidades",))
+    assert sql(f"select comodidades::text from properties where id='{P1}'") == "{}", "desmarcar não limpou"
+
+
+@caso("comodidades: condomínio aparece para apartamento e condomínio fechado, fica oculto para casa sem valor")
+def _():
+    def oculto(pid):
+        return BeautifulSoup(adm.get(f"/admin/imoveis/{pid}").text, "html.parser").find("input", {"name": "condominio"}).find_parent("label").has_attr("hidden")
+    sql(f"update properties set tipo='casa', condominio=null, comodidades='{{}}' where id='{P2}'"); assert oculto(P2), "casa sem condomínio mostra o campo"
+    sql(f"update properties set comodidades='{{condominio_fechado}}' where id='{P2}'"); assert not oculto(P2), "condomínio fechado esconde o campo"
+    sql(f"update properties set comodidades='{{}}', condominio=300 where id='{P2}'"); assert not oculto(P2), "esconde um valor já cadastrado"
+    sql(f"update properties set tipo='apartamento', condominio=null where id='{P2}'"); assert not oculto(P2), "apartamento esconde o campo"
+
+
+@caso("comodidades/banco: corretor não muda as de colega; formato e período inválidos são recusados")
+def _():
+    assert linhas(U["corretor2"], f"update properties set comodidades='{{sauna}}' where id='{P1}'") == "0", "corretor 2 mudou comodidades do colega"
+    assert "properties_comodidades_formato" in como(ADM, f"update properties set comodidades='{{\"drop table\"}}' where id='{P1}';")[1]
+    assert "iptu_periodo" in como(ADM, f"update properties set iptu_periodo='semestral' where id='{P1}';")[1]
+
+
+@caso("público: anúncio mostra comodidades agrupadas e custos com /mês e /ano")
+def _():
+    slug = sql(f"select slug from properties where id='{P1}'")
+    sql(f"update properties set status='publicado', condominio=480, iptu=1200, iptu_periodo='anual', comodidades='{{varanda,piscina,elevador}}' where id='{P1}'")
+    html = site(f"/imovel/{slug}"); t = html.get_text(" ", strip=True).replace("\xa0", " ")
+    assert "Condomínio R$ 480/mês · IPTU R$ 1.200/ano" in t, "custos sem período"
+    sec = html.select_one("section.comodidades"); assert sec, "sem seção de comodidades"
+    grupos = {h.get_text(strip=True): [li.get_text(strip=True) for li in h.find_next("ul").find_all("li")] for h in sec.find_all("h3")}
+    assert grupos == {"No imóvel": ["Varanda ou sacada"], "Lazer": ["Piscina"], "Condomínio e segurança": ["Elevador"]}, f"grupos: {grupos}"
+    assert "amenityFeature" in str(html.find("script", type="application/ld+json")), "dados estruturados sem comodidades"
+
+
+@caso("público: filtro de comodidades acha só quem tem todas e só oferece as usadas")
+def _():
+    outro = sql(f"select id from properties where tenant_id='{T}' and status='publicado' and id<>'{P1}' order by slug limit 1")
+    sql(f"update properties set comodidades='{{piscina}}', condominio=null, iptu=null where id='{outro}'")
+    html = site("/?comodidade=piscina&comodidade=elevador"); t = html.get_text(" ", strip=True)
+    assert "1 imóvel encontrado" in t and "Limpar filtros" in t, "filtro com duas comodidades não achou 1"
+    assert html.select_one(".item .meta") and "Cond. R$ 480/mês" in html.select_one(".grade").get_text(" ").replace("\xa0", " "), "card sem condomínio"
+    assert "2 imóveis encontrados" in site("/?comodidade=piscina").get_text(" ", strip=True), "filtro com uma comodidade"
+    oferecidas = [i["value"] for i in site("/").select("details.filtro-comodidades input[name=comodidade]")]
+    assert oferecidas == ["varanda", "piscina", "elevador"], f"oferece {oferecidas}"
+    assert site("/?comodidade=invasao").select_one(".resumo") is not None, "chave desconhecida quebrou a página"
 
 
 for s, n, d in res: print(f"{s:5} {n}" + (f"  -> {d}" if d else ""))

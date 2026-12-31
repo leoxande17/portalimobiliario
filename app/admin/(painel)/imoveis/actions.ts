@@ -3,6 +3,7 @@ import { randomUUID } from "crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getContext } from "@/lib/admin";
+import { limparComodidades } from "@/lib/comodidades";
 
 const slugify = (s: string) =>
   s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60);
@@ -18,6 +19,8 @@ export async function salvarImovel(formData: FormData) {
     descricao: str("descricao"),
     finalidade: str("finalidade"), tipo: str("tipo"), status: str("status"),
     preco: num("preco") ?? 0, condominio: num("condominio"), iptu: num("iptu"),
+    iptu_periodo: str("iptu_periodo") === "mensal" ? "mensal" : "anual",
+    comodidades: limparComodidades(formData.getAll("comodidades")),
     quartos: num("quartos"), banheiros: num("banheiros"), vagas: num("vagas"), area_m2: num("area_m2"),
     cep: str("cep"), endereco: str("endereco"), bairro: str("bairro"), cidade: str("cidade"),
     uf: str("uf")?.toUpperCase().slice(0, 2) ?? null,

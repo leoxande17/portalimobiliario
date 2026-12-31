@@ -22,7 +22,8 @@ Revisar com os olhos de três pessoas: **o visitante** que procura um imóvel no
 - Nada de valores internos na tela: `locacao`, `rascunho`, `comercial` aparecem como "Locação", "Rascunho", "Comercial" (usar `lib/format.ts`).
 - Todo campo tem rótulo visível ou `aria-label`; placeholder não substitui rótulo.
 - Plural e unidades corretos ("1 quarto", "2 quartos", "68 m²", "R$ 4.800/mês").
-- O imóvel mostra tudo o que foi cadastrado: quartos, banheiros, vagas, área, condomínio, IPTU, endereço.
+- O imóvel mostra tudo o que foi cadastrado: quartos, banheiros, vagas, área, condomínio, IPTU, comodidades, endereço.
+- Valor que se repete diz o período: condomínio "/mês", IPTU "/mês" ou "/ano" conforme o cadastro, aluguel "/mês".
 
 **Retorno ao usuário**
 - Todo botão que envia formulário mostra que está trabalhando ("Salvando…") e não aceita clique duplo.
@@ -40,12 +41,15 @@ Revisar com os olhos de três pessoas: **o visitante** que procura um imóvel no
 - WhatsApp, telefone e e-mail da imobiliária ficam fáceis de achar (rodapé e página do imóvel).
 - O formulário de contato já vem com uma mensagem sugerida sobre o imóvel.
 - A listagem diz quantos imóveis achou e permite limpar os filtros.
+- O filtro de comodidades só oferece o que algum imóvel publicado tem (nada de filtro que sempre volta vazio).
 - Imóvel sem foto mostra um espaço reservado, não um bloco vazio.
 
 **Produtividade (painel)**
 - Contatos têm telefone clicável, link de WhatsApp e e-mail clicável.
 - A lista de imóveis mostra a situação com destaque e leva ao anúncio publicado.
 - A primeira foto é identificada como capa.
+- Campo que só vale para alguns tipos (ex.: condomínio para apartamento, sala comercial ou condomínio fechado) aparece conforme a escolha, mas nunca esconde um valor já cadastrado.
+- Listas longas de opções (comodidades) ficam agrupadas, com caixas de pelo menos 40 px de altura.
 - Capa e ordem das fotos se mudam no painel com botões que funcionam no celular e no teclado (arrastar é só um atalho), e a mudança é salva com aviso.
 - No site, as fotos abrem num carrossel com a capa primeiro, miniaturas logo abaixo, setas, contador, teclado e deslizar no celular.
 

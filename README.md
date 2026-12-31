@@ -8,7 +8,7 @@ Plataforma multi-tenant: imobiliárias anunciam imóveis para venda e locação,
 - `app/s/[host]` = site público da imobiliária (listagem, filtros, página do imóvel, leads). `app/admin` = painel (a construir).
 
 ## Rodando
-1. Crie um projeto no Supabase e rode, no SQL Editor, `migrations/0001_init.sql`, `0002_storage.sql`, `0003_dominios_equipe.sql`, `0004_fotos_mesmo_tenant.sql`, `0005_correcoes_qa.sql`, `0006_seguranca.sql`, `0007_perfil_gerente.sql`, `0008_perfis_permissoes.sql` e `seed.sql`, nessa ordem (a 0007 roda sozinha, antes da 0008).
+1. Crie um projeto no Supabase e rode, no SQL Editor, `migrations/0001_init.sql`, `0002_storage.sql`, `0003_dominios_equipe.sql`, `0004_fotos_mesmo_tenant.sql`, `0005_correcoes_qa.sql`, `0006_seguranca.sql`, `0007_perfil_gerente.sql`, `0008_perfis_permissoes.sql`, `0009_ordem_fotos.sql`, `0010_comodidades_iptu.sql` e `seed.sql`, nessa ordem (a 0007 roda sozinha, antes da 0008).
 2. `cp .env.example .env.local` e preencha URL e anon key.
 3. `npm install && npm run dev`
 4. Abra `http://acme.localhost:3000` (tenant de demonstração). `http://localhost:3000` é a plataforma.

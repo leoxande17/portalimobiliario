@@ -4,7 +4,8 @@ import type { Metadata } from "next";
 import { supabase } from "@/lib/supabase";
 import { getTenantByHost } from "@/lib/tenant";
 import Link from "next/link";
-import { brl, finalidadeLabel, tipoLabel, waLink } from "@/lib/format";
+import { brl, custosTexto, finalidadeLabel, tipoLabel, waLink } from "@/lib/format";
+import { agruparComodidades, comodidadeLabel } from "@/lib/comodidades";
 import { baseUrl } from "@/lib/site";
 import JsonLd from "@/lib/JsonLd";
 import FormContato from "./FormContato";
@@ -50,7 +51,8 @@ export default async function Imovel({ params }: P) {
     [imovel.vagas, imovel.vagas === 1 ? "vaga" : "vagas"],
     [imovel.area_m2 && `${imovel.area_m2} m²`, "área"],
   ] as [string | number | null, string][]).filter(([v]) => v);
-  const custos = [imovel.condominio && `Condomínio ${brl(imovel.condominio)}`, imovel.iptu && `IPTU ${brl(imovel.iptu)}`].filter(Boolean).join(" · ");
+  const custos = custosTexto(imovel);
+  const comodidades = agruparComodidades(imovel.comodidades);
 
   const tipoSchema = imovel.tipo === "apartamento" ? "Apartment" : imovel.tipo === "casa" ? "House" : "Place";
   const endereco = {
@@ -75,6 +77,10 @@ export default async function Imovel({ params }: P) {
             ...(imovel.quartos != null && { numberOfBedrooms: imovel.quartos }),
             ...(imovel.banheiros != null && { numberOfBathroomsTotal: imovel.banheiros }),
             ...(imovel.area_m2 != null && { floorSize: { "@type": "QuantitativeValue", value: imovel.area_m2, unitCode: "MTK" } }),
+            ...(imovel.comodidades?.length && {
+              amenityFeature: (imovel.comodidades as string[]).filter((k) => comodidadeLabel[k])
+                .map((k) => ({ "@type": "LocationFeatureSpecification", name: comodidadeLabel[k], value: true })),
+            }),
           }),
         },
         provider: { "@type": "RealEstateAgent", name: tenant.nome, url: baseUrl(tenant.dominio_principal) },
@@ -88,6 +94,17 @@ export default async function Imovel({ params }: P) {
           <ul className="caracteristicas" aria-label="Características">
             {caracteristicas.map(([v, nome]) => <li key={nome}><b>{v}</b><span>{nome}</span></li>)}
           </ul>
+        )}
+        {comodidades.length > 0 && (
+          <section className="comodidades" aria-labelledby="titulo-comodidades">
+            <h2 id="titulo-comodidades">Comodidades</h2>
+            {comodidades.map((g) => (
+              <div key={g.grupo}>
+                <h3>{g.grupo}</h3>
+                <ul>{g.itens.map((nome) => <li key={nome}>{nome}</li>)}</ul>
+              </div>
+            ))}
+          </section>
         )}
         {imovel.descricao && <><h2 style={{ fontSize: "1.1rem" }}>Sobre o imóvel</h2><p style={{ whiteSpace: "pre-line" }}>{imovel.descricao}</p></>}
         {imovel.endereco && <p className="meta">Endereço: {[imovel.endereco, imovel.bairro, imovel.cidade].filter(Boolean).join(", ")}</p>}

@@ -111,6 +111,27 @@ with sync_playwright() as p:
         pg.select_option("select[name=status]", "publicado"); pg.fill("input[name=preco]", "250000.50"); pg.fill("input[name=bairro]", "Centro")
         pg.get_by_role("button", name="Salvar imóvel").click(); pg.wait_for_url(re.compile(r"/imoveis/[0-9a-f-]{36}")); estado["url"] = pg.url.split("?")[0]
         tem(pg, "salvo")
+    @caso("imóvel: condomínio aparece e some conforme o tipo e 'Condomínio fechado'; comodidades gravam")
+    def _():
+        pg.goto(estado["url"]); cond = pg.locator("input[name=condominio]")
+        assert cond.is_visible(), "sala comercial deveria mostrar condomínio"
+        pg.select_option("select[name=tipo]", "casa"); assert not cond.is_visible(), "casa sem valor mostra condomínio"
+        pg.get_by_label("Condomínio fechado", exact=True).check(); assert cond.is_visible(), "condomínio fechado não mostra o campo"
+        pg.get_by_label("Condomínio fechado", exact=True).uncheck(); pg.select_option("select[name=tipo]", "apartamento"); assert cond.is_visible()
+        pg.get_by_label("Piscina", exact=True).check(); pg.get_by_label("Elevador").check(); cond.fill("520")
+        pg.select_option("select[name=iptu_periodo]", "mensal"); pg.fill("input[name=iptu]", "80")
+        pg.get_by_role("button", name="Salvar imóvel").click(); espera(pg); time.sleep(1)
+        assert sql("select comodidades::text||condominio||iptu_periodo from properties where titulo='Sala QA'") == "{piscina,elevador}520.00mensal", "não gravou"
+        assert pg.get_by_label("Piscina", exact=True).is_checked(), "tela não mostra a comodidade salva"
+        sql("update properties set tipo='comercial', comodidades='{}' where titulo='Sala QA'")
+    @caso("público: filtro de comodidades no celular abre e não cria rolagem lateral")
+    def _():
+        pg.set_viewport_size({"width": 375, "height": 800}); pg.goto(SITE)
+        pg.locator("details.filtro-comodidades summary").click(); pg.get_by_label("Piscina", exact=True).check()
+        pg.get_by_role("button", name="Buscar").click(); espera(pg)
+        assert "comodidade=piscina" in pg.url and pg.locator(".item").count() >= 1, "filtro não aplicou"
+        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "rolagem horizontal"
+        pg.set_viewport_size({"width": 1280, "height": 900})
     @caso("imóvel: editar mantém os valores escolhidos na tela")
     def _():
         pg.goto(estado["url"]); pg.select_option("select[name=finalidade]", "locacao"); pg.fill("input[name=titulo]", "Sala QA 2")

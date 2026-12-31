@@ -26,3 +26,10 @@ export function waLink(fone: string | null | undefined, texto?: string) {
   if (d.length === 10 || d.length === 11) d = `55${d}`;
   return `https://wa.me/${d}${texto ? `?text=${encodeURIComponent(texto)}` : ""}`;
 }
+
+// "Condomínio R$ 500/mês · IPTU R$ 1.200/ano"; vazio quando nenhum dos dois foi informado
+export function custosTexto(i: { condominio?: number | null; iptu?: number | null; iptu_periodo?: string | null }, curto = false) {
+  const cond = i.condominio ? `${curto ? "Cond." : "Condomínio"} ${brl(i.condominio)}/mês` : "";
+  const iptu = i.iptu ? `IPTU ${brl(i.iptu)}/${i.iptu_periodo === "mensal" ? "mês" : "ano"}` : "";
+  return [cond, iptu].filter(Boolean).join(" · ");
+}

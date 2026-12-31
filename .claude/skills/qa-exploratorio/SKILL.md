@@ -24,6 +24,7 @@ Testar contra um ambiente local, nunca contra produção: o roteiro apaga e recr
 - Ação destrutiva pede confirmação?
 - Toda migration nova: consultar pela API, não só pelo SQL. Uma segunda chave estrangeira entre duas tabelas quebra o `select` aninhado (PGRST201).
 - RLS: anônimo não vê rascunhos; uma imobiliária não alcança dados de outra.
+- Comodidades: os casos `comodidades:` e `público: filtro de comodidades` cobrem gravar, desmarcar, chave desconhecida, campo de condomínio por tipo, custos com período e filtro.
 - Segurança: os casos `segurança:` cobrem campo-isca do contato, imobiliária do contato vinda do domínio, domínios reservados da plataforma, colunas protegidas de `tenants`, cabeçalhos HTTP e funções internas. Para uma revisão completa, use a skill `seguranca`.
 
 ## Fora do alcance local
