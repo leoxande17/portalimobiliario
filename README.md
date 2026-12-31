@@ -8,7 +8,7 @@ Plataforma multi-tenant: imobiliárias anunciam imóveis para venda e locação,
 - `app/s/[host]` = site público da imobiliária (listagem, filtros, página do imóvel, leads). `app/admin` = painel (a construir).
 
 ## Rodando
-1. Crie um projeto no Supabase e rode, no SQL Editor, `migrations/0001_init.sql`, `0002_storage.sql`, `0003_dominios_equipe.sql`, `0004_fotos_mesmo_tenant.sql`, `0005_correcoes_qa.sql`, `0006_seguranca.sql`, `0007_perfil_gerente.sql`, `0008_perfis_permissoes.sql`, `0009_ordem_fotos.sql`, `0010_comodidades_iptu.sql` e `seed.sql`, nessa ordem (a 0007 roda sozinha, antes da 0008).
+1. Crie um projeto no Supabase e rode, no SQL Editor, `migrations/0001_init.sql`, `0002_storage.sql`, `0003_dominios_equipe.sql`, `0004_fotos_mesmo_tenant.sql`, `0005_correcoes_qa.sql`, `0006_seguranca.sql`, `0007_perfil_gerente.sql`, `0008_perfis_permissoes.sql`, `0009_ordem_fotos.sql`, `0010_comodidades_iptu.sql`, `0011_plataforma_administra.sql` e `seed.sql`, nessa ordem (a 0007 roda sozinha, antes da 0008).
 2. `cp .env.example .env.local` e preencha URL e anon key.
 3. `npm install && npm run dev`
 4. Abra `http://acme.localhost:3000` (tenant de demonstração). `http://localhost:3000` é a plataforma.
@@ -25,7 +25,7 @@ Plataforma multi-tenant: imobiliárias anunciam imóveis para venda e locação,
    ```
 
 ## Perfis
-- **Administrador da plataforma** (`platform_admins`): em `/admin/plataforma` cadastra, edita e desativa imobiliárias e é o único que cadastra, edita, desativa e remove os usuários de cada uma (administrador, gerente e corretor). Ao entrar no `/admin`, vai direto para essa área, mesmo que tenha vínculo com alguma imobiliária. Cada imobiliária nova ganha o subdomínio `slug.<domínio da plataforma>`; sem `VERCEL_TOKEN`, adicione esse subdomínio no projeto da Vercel (ou um domínio curinga `*.imobtech.site`).
+- **Administrador da plataforma** (`platform_admins`): em `/admin/plataforma` cadastra, edita e desativa imobiliárias e é o único que cadastra, edita, desativa e remove os usuários de cada uma (administrador, gerente e corretor). Ao entrar no `/admin`, vai direto para essa área, mesmo que tenha vínculo com alguma imobiliária. Em cada imobiliária, **Imóveis e painel** abre o painel dela (imóveis, contatos, marca, domínios e perfis), com o topo "Plataforma › nome"; no banco ele vale como administrador de qualquer imobiliária (migração 0011). Cada imobiliária nova ganha o subdomínio `slug.<domínio da plataforma>`; sem `VERCEL_TOKEN`, adicione esse subdomínio no projeto da Vercel (ou um domínio curinga `*.imobtech.site`).
 - **Administrador da imobiliária:** tudo na própria imobiliária, inclusive Marca, Domínios e Perfis. Em Equipe só vê quem está cadastrado.
 - **Gerente** e **Corretor:** o que cada um pode fazer é configurado em **Perfis** (tabela `role_permissions`). Padrão: gerente vê e edita tudo; corretor cadastra e edita só os imóveis em que é responsável, publica, e vê só os contatos desses imóveis.
 - As regras valem no banco (RLS, gatilho `properties_regras_perfil` e políticas do Storage), não só nas telas. Membro inativo ou de imobiliária desativada não entra no painel.

@@ -6,7 +6,7 @@ import BotaoEnviar from "@/lib/BotaoEnviar";
 import { baseUrl } from "@/lib/site";
 import { serviceClient } from "@/lib/supabase/admin";
 import { dominioBase } from "@/lib/subdominio";
-import { alternarImobiliaria, criarImobiliaria } from "./actions";
+import { alternarImobiliaria, criarImobiliaria, abrirPainel } from "./actions";
 
 export const metadata: Metadata = { title: "Imobiliárias" };
 
@@ -56,6 +56,8 @@ export default async function Plataforma({ searchParams }: { searchParams: Promi
                 <td data-rotulo="Imóveis">{t.properties[0]?.count ?? 0}</td>
                 <td data-rotulo="Situação"><span className={`selo ${t.ativo ? "selo-publicado" : "selo-arquivado"}`}>{t.ativo ? "Ativa" : "Desativada"}</span></td>
                 <td className="sem-rotulo">
+                  <form action={abrirPainel}><input type="hidden" name="id" value={t.id} /><button className="link-discreto">Imóveis e painel</button></form>
+                  <Link href={`/admin/plataforma/${t.id}`} className="meta">Usuários</Link>
                   <form action={alternarImobiliaria}>
                     <input type="hidden" name="id" value={t.id} /><input type="hidden" name="ativo" value={t.ativo ? "nao" : "sim"} />
                     <button className="link-discreto">{t.ativo ? "Desativar" : "Ativar"}</button>

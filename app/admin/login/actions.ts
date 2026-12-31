@@ -1,6 +1,8 @@
 "use server";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { COOKIE_IMOBILIARIA } from "@/lib/admin";
 import { origemPlataforma } from "@/lib/plataforma";
 
 export async function entrar(formData: FormData) {
@@ -10,12 +12,14 @@ export async function entrar(formData: FormData) {
     password: String(formData.get("senha") ?? ""),
   });
   if (error) redirect("/admin/login?erro=credenciais");
+  (await cookies()).delete(COOKIE_IMOBILIARIA);
   redirect("/admin");
 }
 
 export async function sair() {
   const supabase = await createClient();
   await supabase.auth.signOut();
+  (await cookies()).delete(COOKIE_IMOBILIARIA);
   redirect("/admin/login?saiu=1");
 }
 

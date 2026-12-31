@@ -1,11 +1,13 @@
 "use server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { exigirPlataforma } from "@/lib/admin";
+import { cookies } from "next/headers";
+import { COOKIE_IMOBILIARIA, exigirPlataforma } from "@/lib/admin";
 import { serviceClient } from "@/lib/supabase/admin";
 import { lerDadosMembro, lerPapel, vincularPorEmail } from "@/lib/convite";
 import { dominioBase, slugify, slugValido } from "@/lib/subdominio";
 import { vercelAddDomain } from "@/lib/vercel";
+import { origemPlataforma } from "@/lib/plataforma";
 
 // Todas as ações conferem antes, no banco, que quem chama é administrador da plataforma (is_platform_admin)
 // e só então usam a service role.
@@ -99,4 +101,13 @@ export async function removerUsuario(formData: FormData) {
   await svc.from("properties").update({ responsavel_id: null }).eq("tenant_id", id).eq("responsavel_id", uid);
   await svc.from("memberships").delete().eq("user_id", uid).eq("tenant_id", id);
   voltaImobiliaria(id, "ok=removido");
+}
+
+// Abre o painel de uma imobiliária (imóveis, contatos, marca, domínios, perfis) para o organizador trabalhar nela
+export async function abrirPainel(formData: FormData) {
+  await exigirPlataforma();
+  const id = String(formData.get("id") ?? "");
+  if (!(await imobiliariaExiste(id))) redirect("/admin/plataforma?erro=salvar");
+  (await cookies()).set(COOKIE_IMOBILIARIA, id, { httpOnly: true, sameSite: "lax", secure: (await origemPlataforma()).startsWith("https:"), path: "/" });
+  redirect("/admin");
 }

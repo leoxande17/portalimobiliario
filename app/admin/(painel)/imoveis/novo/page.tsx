@@ -17,7 +17,7 @@ export default async function Novo({ searchParams }: { searchParams: Promise<{ e
       <h1 style={{ margin: "12px 0 20px" }}>Cadastrar imóvel</h1>
       {erro && <Aviso tipo="erro">{erro === "permissao" ? "Seu perfil não permite essa ação (por exemplo, publicar). Salve como rascunho ou fale com o administrador." : "Não foi possível salvar. Confira os valores informados (por exemplo, números muito grandes)."}</Aviso>}
       <p className="meta">Depois de salvar, você poderá adicionar as fotos.</p>
-      <FormImovel equipe={equipe} podePublicar={ctx.pode("imoveis_publicar")} responsavelPadrao={ctx.user.id} />
+      <FormImovel equipe={equipe} podePublicar={ctx.pode("imoveis_publicar")} responsavelPadrao={ctx.plataforma ? undefined : ctx.user.id} />
     </>
   );
 }

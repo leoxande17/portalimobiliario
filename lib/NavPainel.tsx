@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// Menu do painel com a tela atual destacada
-export default function NavPainel({ admin }: { admin: boolean }) {
+// Menu do painel com a tela atual destacada.
+// plataforma: id da imobiliária aberta pelo organizador (os usuários dela ficam na área da plataforma)
+export default function NavPainel({ admin, plataforma }: { admin: boolean; plataforma?: string }) {
   const atual = usePathname();
   const itens: [string, string][] = [["/admin", "Imóveis"], ["/admin/leads", "Contatos"]];
-  if (admin) itens.push(["/admin/marca", "Marca"], ["/admin/dominios", "Domínios"], ["/admin/equipe", "Equipe"], ["/admin/perfis", "Perfis"]);
-  itens.push(["/admin/conta", "Conta"]);
+  if (admin) itens.push(["/admin/marca", "Marca"], ["/admin/dominios", "Domínios"], plataforma ? [`/admin/plataforma/${plataforma}`, "Usuários"] : ["/admin/equipe", "Equipe"], ["/admin/perfis", "Perfis"]);
+  itens.push(plataforma ? ["/admin/plataforma/conta", "Conta"] : ["/admin/conta", "Conta"]);
   const ativo = (href: string) => (href === "/admin" ? atual === "/admin" || atual.startsWith("/admin/imoveis") : atual.startsWith(href));
   return (
     <>

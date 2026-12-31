@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { exigirAdmin, papelLabel, type Papel } from "@/lib/admin";
 import { foneBR } from "@/lib/format";
@@ -10,7 +11,8 @@ export type Membro = { user_id: string; email: string; papel: Papel; nome: strin
 
 // Só leitura: quem cadastra, edita e desativa usuários é o organizador, na área da plataforma
 export default async function Equipe() {
-  const { tenant, user } = await exigirAdmin();
+  const { tenant, user, plataforma } = await exigirAdmin();
+  if (plataforma) redirect(`/admin/plataforma/${tenant.id}`);
   const { data } = await serviceClient().rpc("equipe_do_tenant", { t: tenant.id });
   const equipe = (data as Membro[] | null) ?? [];
 

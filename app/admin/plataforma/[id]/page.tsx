@@ -8,7 +8,7 @@ import BotaoConfirmar from "@/lib/BotaoConfirmar";
 import { foneBR } from "@/lib/format";
 import { baseUrl } from "@/lib/site";
 import { serviceClient } from "@/lib/supabase/admin";
-import { convidarUsuario, removerUsuario, salvarImobiliaria } from "../actions";
+import { abrirPainel, convidarUsuario, removerUsuario, salvarImobiliaria } from "../actions";
 
 export const metadata: Metadata = { title: "Imobiliária" };
 
@@ -44,7 +44,10 @@ export default async function Imobiliaria({ params, searchParams }: { params: Pr
   return (
     <>
       <Link href="/admin/plataforma" className="voltar">← Imobiliárias</Link>
-      <div className="titulo-tela"><h1>{t.nome}</h1></div>
+      <div className="titulo-tela">
+        <h1>{t.nome}</h1>
+        <form action={abrirPainel}><input type="hidden" name="id" value={t.id} /><BotaoEnviar enviando="Abrindo…">Imóveis e painel</BotaoEnviar></form>
+      </div>
       {aviso && <Aviso tipo={sp.erro ? "erro" : "ok"}>{aviso}</Aviso>}
       <p>Site: {dominios.length ? dominios.map((d, i) => <span key={d.domain}>{i > 0 && ", "}<a href={baseUrl(d.domain)} target="_blank" rel="noopener noreferrer">{d.domain}</a></span>) : "nenhum domínio ativo"}</p>
 

@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { getContext } from "@/lib/admin";
 import BotaoEnviar from "@/lib/BotaoEnviar";
 import Aviso from "@/lib/Aviso";
@@ -8,7 +9,8 @@ export const metadata: Metadata = { title: "Minha conta" };
 
 export default async function Conta({ searchParams }: { searchParams: Promise<{ ok?: string; erro?: string; definir?: string }> }) {
   const sp = await searchParams;
-  const { user } = await getContext();
+  const { user, plataforma } = await getContext();
+  if (plataforma) redirect("/admin/plataforma/conta");
   return (
     <main style={{ maxWidth: 380 }}>
       <h1 style={{ margin: "28px 0 4px" }}>Minha conta</h1>

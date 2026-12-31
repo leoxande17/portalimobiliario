@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { createClient } from "./supabase/server";
 
 export type Permissao = "imoveis_ver_todos" | "imoveis_publicar" | "imoveis_excluir" | "imoveis_atribuir" | "contatos_ver_todos";
@@ -22,6 +23,10 @@ export async function ehAdminPlataforma(supabase: Cliente) {
   return data === true;
 }
 
+// Imobiliária que o organizador da plataforma abriu para trabalhar (escolhida em /admin/plataforma).
+// É só uma escolha de tela: quem pode o quê continua sendo decidido no banco (is_platform_admin).
+export const COOKIE_IMOBILIARIA = "plataforma_imobiliaria";
+
 export async function getContext() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -30,16 +35,22 @@ export async function getContext() {
     supabase.from("memberships").select("papel, ativo, tenants(id,nome,slug,ativo)").eq("user_id", user.id).limit(1).maybeSingle(),
     ehAdminPlataforma(supabase),
   ]);
-  // O organizador da plataforma usa só a área da plataforma, mesmo que tenha vínculo com alguma imobiliária
-  if (plataforma) redirect("/admin/plataforma");
-  const tenant = m?.tenants as unknown as { id: string; nome: string; slug: string; ativo: boolean } | null | undefined;
-  if (!m || !m.ativo || !tenant || !tenant.ativo) {
+  let tenant = m?.tenants as unknown as { id: string; nome: string; slug: string; ativo: boolean } | null | undefined;
+  let papel = m?.papel as Papel;
+  if (plataforma) {
+    // O organizador não tem "a sua" imobiliária: entra na plataforma e abre a que quiser
+    const escolhida = (await cookies()).get(COOKIE_IMOBILIARIA)?.value ?? "";
+    const { data: t } = /^[0-9a-f-]{36}$/i.test(escolhida)
+      ? await supabase.from("tenants").select("id,nome,slug,ativo").eq("id", escolhida).maybeSingle()
+      : { data: null };
+    if (!t) redirect("/admin/plataforma");
+    tenant = t; papel = "admin";
+  } else if (!m || !m.ativo || !tenant || !tenant.ativo) {
     redirect(`/admin/login?erro=${!m ? "semacesso" : !m.ativo ? "inativo" : "imobiliaria"}`);
   }
-  const papel = m.papel as Papel;
-  const { data: perms } = await supabase.rpc("minhas_permissoes", { t: tenant.id });
+  const { data: perms } = await supabase.rpc("minhas_permissoes", { t: tenant!.id });
   const permissoes = new Set((perms as Permissao[] | null) ?? []);
-  return { supabase, user, tenant, papel, pode: (p: Permissao) => permissoes.has(p) };
+  return { supabase, user, tenant: tenant!, papel, plataforma, pode: (p: Permissao) => permissoes.has(p) };
 }
 
 // Para telas e ações restritas a administradores da imobiliária

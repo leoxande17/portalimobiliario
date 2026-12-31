@@ -285,6 +285,42 @@ def _():
         sql(f"delete from memberships where user_id='{U['plat']}'")
 
 
+@caso("plataforma: organizador abre o painel de uma imobiliária, cadastra imóvel e vê contatos")
+def _():
+    r = plat.enviar(f"/admin/plataforma/{T}", "Imóveis e painel", {})
+    assert r.headers.get("location", "").endswith("/admin"), r.headers.get("location")
+    html = BeautifulSoup(plat.get("/admin").text, "html.parser"); topo = html.select_one("header").get_text(" ", strip=True)
+    assert "Plataforma" in topo and "Acme" in topo and "Usuários" in topo and "Equipe" not in topo, f"topo: {topo}"
+    assert "Rascunho do Corretor Dois" in html.get_text(" ", strip=True), "não vê os imóveis da imobiliária"
+    r = plat.enviar("/admin/imoveis/novo", "Salvar imóvel", {"titulo": "Imóvel do organizador", "preco": "350000", "status": "publicado"})
+    assert "/admin/imoveis/" in r.headers.get("location", ""), f"não salvou: {r.status_code} {r.headers.get('location')}"
+    assert sql(f"select tenant_id||'/'||status||'/'||coalesce(responsavel_id::text,'nulo') from properties where titulo='Imóvel do organizador'") == f"{T}/publicado/nulo"
+    r = plat.enviar(f"/admin/imoveis/{P2}", "Salvar imóvel", {"titulo": "Editado pelo organizador"})
+    assert "ok=1" in r.headers.get("location", "") and sql(f"select titulo from properties where id='{P2}'") == "Editado pelo organizador"
+    assert "Contato do Dois" in plat.texto("/admin/leads"), "não vê os contatos"
+    assert plat.get("/admin/equipe").headers.get("location", "").endswith(f"/admin/plataforma/{T}")
+    assert plat.get("/admin/conta").headers.get("location", "").endswith("/admin/plataforma/conta")
+    # trocar de imobiliária
+    plat.enviar(f"/admin/plataforma/{OUTRA}", "Imóveis e painel", {})
+    assert "Outra QA" in BeautifulSoup(plat.get("/admin").text, "html.parser").select_one("header").get_text(" ")
+    sql(f"update properties set titulo='Rascunho do Corretor Dois' where id='{P2}'")
+
+
+@caso("plataforma/banco: organizador age como administrador de qualquer imobiliária; os outros não")
+def _():
+    for t in (T, OUTRA):
+        out, _ = como(U["plat"], f"select is_member('{t}'), is_admin('{t}'), tem_permissao('{t}','imoveis_excluir');")
+        assert out == "t|t|t", f"plataforma em {t}: {out}"
+    assert como(U["plat"], "select is_member('00000000-0000-0000-0000-000000000000');")[0] == "f", "vale para imobiliária inexistente"
+    assert linhas(U["plat"], f"update properties set titulo=titulo where id='{P1}'") == "1"
+    assert linhas(U["plat"], f"update tenants set nome=nome where id='{OUTRA}'") == "1"
+    assert como(U["plat"], f"select pode_gravar_arquivo('{T}/marca/a.png'), pode_gravar_arquivo('{T}/{P1}/a.jpg');")[0] == "t|t"
+    # ninguém mais ganhou nada: administrador da Outra continua sem alcançar a Acme
+    assert como(U["outra"], f"select is_member('{T}'), tem_permissao('{T}','imoveis_ver_todos');")[0] == "f|f"
+    assert linhas(U["outra"], f"update properties set titulo='x' where id='{P1}'") == "0"
+    assert "row-level security" in linhas(U["plat"], f"insert into memberships(user_id,tenant_id,papel) values ('{U['plat']}','{T}','admin')"), "organizador grava vínculos direto pelo banco"
+
+
 @caso("equipe: membro inativo não entra no painel")
 def _():
     assert "erro=inativo" in Sessao("inativo@perfis.test").get("/admin").headers.get("location", "")
