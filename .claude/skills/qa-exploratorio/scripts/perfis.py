@@ -386,7 +386,9 @@ def _():
     sec = html.select_one("section.comodidades"); assert sec, "sem seção de comodidades"
     grupos = {h.get_text(strip=True): [li.get_text(strip=True) for li in h.find_next("ul").find_all("li")] for h in sec.find_all("h3")}
     assert grupos == {"No imóvel": ["Varanda ou sacada"], "Lazer": ["Piscina"], "Condomínio e segurança": ["Elevador"]}, f"grupos: {grupos}"
-    assert "amenityFeature" in str(html.find("script", type="application/ld+json")), "dados estruturados sem comodidades"
+    ld = [json.loads(x.string) for x in html.find_all("script", type="application/ld+json")]
+    anuncio = next(d for d in ld if d.get("@type") == "RealEstateListing")
+    assert [a["name"] for a in anuncio["about"].get("amenityFeature", [])] == ["Varanda ou sacada", "Piscina", "Elevador"], "dados estruturados sem comodidades"
 
 
 @caso("público: filtro de comodidades acha só quem tem todas e só oferece as usadas")
