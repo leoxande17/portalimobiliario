@@ -306,6 +306,19 @@ def _():
     sql(f"update properties set titulo='Rascunho do Corretor Dois' where id='{P2}'")
 
 
+@caso("plataforma: atalhos da tela inicial cadastram imóvel e usuário escolhendo a imobiliária")
+def _():
+    r = plat.enviar("/admin/plataforma", "Cadastrar imóvel", {"id": OUTRA})
+    assert r.headers.get("location", "").endswith("/admin/imoveis/novo"), r.headers.get("location")
+    r = plat.enviar("/admin/imoveis/novo", "Salvar imóvel", {"titulo": "Imóvel na Outra", "preco": "1000"})
+    assert "/admin/imoveis/" in r.headers.get("location", ""), r.headers.get("location")
+    assert sql("select tenant_id from properties where titulo='Imóvel na Outra'") == OUTRA, "imóvel foi para a imobiliária errada"
+    assert "erro=escolha" in plat.enviar("/admin/plataforma", "Cadastrar imóvel", {"id": ""}).headers.get("location", "")
+    r = plat.enviar("/admin/plataforma", "Cadastrar usuário", {"id": OUTRA, "email": "gerente.outra@perfis.test", "nome": "Gerente Outra", "papel": "gerente"})
+    assert r.headers.get("location", "").endswith(f"/admin/plataforma/{OUTRA}?ok=convidado"), r.headers.get("location")
+    assert sql("select m.tenant_id||'/'||m.papel from memberships m join auth.users u on u.id=m.user_id where u.email='gerente.outra@perfis.test'") == f"{OUTRA}/gerente"
+
+
 @caso("plataforma/banco: organizador age como administrador de qualquer imobiliária; os outros não")
 def _():
     for t in (T, OUTRA):

@@ -6,7 +6,7 @@ import BotaoEnviar from "@/lib/BotaoEnviar";
 import { baseUrl } from "@/lib/site";
 import { serviceClient } from "@/lib/supabase/admin";
 import { dominioBase } from "@/lib/subdominio";
-import { alternarImobiliaria, criarImobiliaria, abrirPainel } from "./actions";
+import { alternarImobiliaria, criarImobiliaria, abrirPainel, convidarUsuario, novoImovelEm } from "./actions";
 
 export const metadata: Metadata = { title: "Imobiliárias" };
 
@@ -17,6 +17,7 @@ const msgs: Record<string, string> = {
   "erro=slug": "Endereço inválido. Use letras minúsculas, números e hífen (ex.: imobiliaria-silva).",
   "erro=existe": "Já existe uma imobiliária com esse endereço. Escolha outro.",
   "erro=salvar": "Não foi possível salvar. Tente novamente.",
+  "erro=escolha": "Escolha a imobiliária.",
 };
 
 type Linha = { id: string; nome: string; slug: string; ativo: boolean; created_at: string; tenant_domains: { domain: string; principal: boolean; verificado: boolean }[]; memberships: { count: number }[]; properties: { count: number }[] };
@@ -43,7 +44,43 @@ export default async function Plataforma({ searchParams }: { searchParams: Promi
         <label>Nome do administrador<input className="campo" name="nome_admin" maxLength={120} placeholder="Nome completo" /></label>
         <div style={{ alignSelf: "end" }}><BotaoEnviar enviando="Cadastrando…">Cadastrar imobiliária</BotaoEnviar></div>
       </form>
-      <table className="tabela cartoes" style={{ marginTop: 28 }}>
+      {lista.length > 0 && <>
+        <h2 className="subtitulo">Cadastrar imóvel</h2>
+        <form action={novoImovelEm} className="form-imovel">
+          <label>Imobiliária<span className="obrig" aria-hidden="true"> *</span>
+            <select className="campo" name="id" required defaultValue="">
+              <option value="" disabled>Escolha</option>
+              {lista.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+            </select>
+          </label>
+          <div style={{ alignSelf: "end" }}><BotaoEnviar enviando="Abrindo…">Cadastrar imóvel</BotaoEnviar></div>
+        </form>
+
+        <h2 className="subtitulo">Cadastrar usuário</h2>
+        <form action={convidarUsuario} className="form-imovel">
+          <label>Imobiliária<span className="obrig" aria-hidden="true"> *</span>
+            <select className="campo" name="id" required defaultValue="">
+              <option value="" disabled>Escolha</option>
+              {lista.map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
+            </select>
+          </label>
+          <label>E-mail<span className="obrig" aria-hidden="true"> *</span><input className="campo" name="email" type="email" placeholder="email@exemplo.com" required maxLength={160} /></label>
+          <label>Nome<input className="campo" name="nome" maxLength={120} placeholder="Nome completo" /></label>
+          <label>Perfil
+            <select className="campo" name="papel" defaultValue="corretor">
+              <option value="corretor">Corretor</option>
+              <option value="gerente">Gerente</option>
+              <option value="admin">Administrador</option>
+            </select>
+          </label>
+          <label>Telefone<input className="campo" name="telefone" type="tel" maxLength={30} placeholder="(43) 99999-0000" /></label>
+          <label>CRECI<input className="campo" name="creci" maxLength={30} placeholder="Ex.: 12345-F" /></label>
+          <div style={{ alignSelf: "end" }}><BotaoEnviar enviando="Cadastrando…">Cadastrar usuário</BotaoEnviar></div>
+        </form>
+        <p className="meta">A pessoa recebe um e-mail para criar a senha. Para editar, mudar o perfil ou remover alguém, abra Usuários na imobiliária.</p>
+      </>}
+      <h2 className="subtitulo">Imobiliárias cadastradas</h2>
+      <table className="tabela cartoes">
         <thead><tr><th>Imobiliária</th><th>Site</th><th>Equipe</th><th>Imóveis</th><th>Situação</th><th></th></tr></thead>
         <tbody>
           {lista.map((t) => {

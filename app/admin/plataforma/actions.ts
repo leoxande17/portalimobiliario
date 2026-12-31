@@ -73,7 +73,7 @@ function voltaImobiliaria(id: string, q: string): never {
 export async function convidarUsuario(formData: FormData) {
   await exigirPlataforma();
   const id = String(formData.get("id") ?? "");
-  if (!(await imobiliariaExiste(id))) redirect("/admin/plataforma?erro=salvar");
+  if (!(await imobiliariaExiste(id))) redirect("/admin/plataforma?erro=escolha");
   const r = await vincularPorEmail(id, String(formData.get("email") ?? ""), lerPapel(formData.get("papel")), lerDadosMembro(formData));
   voltaImobiliaria(id, r === "ok" ? "ok=convidado" : `erro=${r}`);
 }
@@ -110,4 +110,13 @@ export async function abrirPainel(formData: FormData) {
   if (!(await imobiliariaExiste(id))) redirect("/admin/plataforma?erro=salvar");
   (await cookies()).set(COOKIE_IMOBILIARIA, id, { httpOnly: true, sameSite: "lax", secure: (await origemPlataforma()).startsWith("https:"), path: "/" });
   redirect("/admin");
+}
+
+// Atalho da plataforma: escolhe a imobiliária e abre o cadastro de imóvel dela
+export async function novoImovelEm(formData: FormData) {
+  await exigirPlataforma();
+  const id = String(formData.get("id") ?? "");
+  if (!(await imobiliariaExiste(id))) redirect("/admin/plataforma?erro=escolha");
+  (await cookies()).set(COOKIE_IMOBILIARIA, id, { httpOnly: true, sameSite: "lax", secure: (await origemPlataforma()).startsWith("https:"), path: "/" });
+  redirect("/admin/imoveis/novo");
 }
