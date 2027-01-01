@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { COOKIE_IMOBILIARIA, exigirPlataforma } from "@/lib/admin";
 import { serviceClient } from "@/lib/supabase/admin";
-import { lerDadosMembro, lerPapel, vincularPorEmail } from "@/lib/convite";
+import { gerarLinkDeAcesso, lerDadosMembro, lerPapel, reenviarEmailDeAcesso, vincularPorEmail } from "@/lib/convite";
 import { dominioBase, slugify, slugValido } from "@/lib/subdominio";
 import { vercelAddDomain } from "@/lib/vercel";
 import { origemPlataforma } from "@/lib/plataforma";
@@ -89,6 +89,24 @@ export async function atualizarUsuario(formData: FormData) {
     .eq("user_id", uid).eq("tenant_id", id).select("user_id");
   if (error || !data?.length) redirect(`/admin/plataforma/${id}/usuario/${uid}?erro=salvar`);
   voltaImobiliaria(id, "ok=atualizado");
+}
+
+// Primeiro acesso de quem ainda não entrou: link para copiar (sem e-mail) ou reenvio do e-mail
+export type EstadoLink = { link?: string; erro?: string };
+export async function linkDeAcesso(_: EstadoLink, formData: FormData): Promise<EstadoLink> {
+  await exigirPlataforma();
+  const r = await gerarLinkDeAcesso(String(formData.get("id") ?? ""), String(formData.get("user_id") ?? ""));
+  if ("link" in r) return { link: r.link };
+  return { erro: r.erro === "pendente" ? "Essa pessoa já entrou no painel. Se esqueceu a senha, ela usa “Esqueci minha senha” no login." : "Não foi possível gerar o link. Tente novamente." };
+}
+
+export async function reenviarAcesso(formData: FormData) {
+  await exigirPlataforma();
+  const id = String(formData.get("id") ?? "");
+  const uid = String(formData.get("user_id") ?? "");
+  const r = await reenviarEmailDeAcesso(id, uid);
+  if (r === "pendente") redirect(`/admin/plataforma/${id}?erro=ja_entrou`);
+  redirect(`/admin/plataforma/${id}/usuario/${uid}?${r === "ok" ? "ok=reenviado" : "erro=reenviar"}`);
 }
 
 export async function removerUsuario(formData: FormData) {

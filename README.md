@@ -33,10 +33,15 @@ Plataforma multi-tenant: imobiliárias anunciam imóveis para venda e locação,
 ## Painel (`/admin`)
 - **Imóveis e contatos:** conforme o perfil (ver acima). As fotos são reduzidas no navegador (1600 px, WebP) e enviadas direto ao Storage. Salve o imóvel antes de adicionar fotos.
 - **Marca, Domínios e Equipe:** só administradores (Equipe é só leitura). Configure `SUPABASE_SERVICE_ROLE_KEY` (somente servidor) para verificar domínios e gerenciar os usuários.
-- **Convites:** no Supabase, em Authentication > Email Templates > Invite user, troque o link por
-  `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite` e defina o Site URL como o domínio da plataforma.
+- **Convites:** o convite por e-mail volta para `/auth/callback`, que aceita tanto o link padrão do Supabase quanto o template personalizado
+  (`{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite`). No Supabase Auth, coloque `https://www.imobtech.site/auth/callback`
+  e `https://www.imobtech.site/auth/confirm` em Redirect URLs e defina o Site URL como o domínio da plataforma.
+  O SMTP padrão do Supabase só entrega para e-mails da equipe do projeto e poucas mensagens por hora: em produção, configure um SMTP próprio
+  (Authentication > Emails > SMTP Settings).
+  Se o e-mail não chegar, o organizador abre o usuário (convite pendente) e usa **Gerar link de acesso** para mandar o link por outro meio.
+  Links com `token_hash` passam por `/auth/entrar`, que só valida quando a pessoa toca em Continuar (pré-visualizações de link não gastam o link).
   Quem aceita o convite cai em `/admin/conta` para criar a senha (o organizador da plataforma, em `/admin/plataforma/conta`).
-  "Esqueci minha senha" (`/admin/recuperar`) envia um link que também leva a `/admin/conta`. No Supabase Auth, o endereço da plataforma (ex.: `https://www.imobtech.site/auth/confirm`) precisa estar em Redirect URLs.
+  "Esqueci minha senha" (`/admin/recuperar`) envia um link que também leva a `/admin/conta`.
 
 ## Domínios
 Cada domínio é cadastrado no painel, aponta por CNAME (ou A, para domínio raiz) e só resolve o site depois de verificado por DNS. O domínio **principal** é usado nos links canônicos e no sitemap. Se o cliente usa Cloudflare com proxy, o CNAME não aparece na verificação: use “somente DNS” até verificar.

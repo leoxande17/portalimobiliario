@@ -22,6 +22,7 @@ const msgs: Record<string, string> = {
   "erro=salvar": "Não foi possível salvar. Tente novamente.",
   "erro=email": "E-mail inválido.",
   "erro=convite": "Não foi possível enviar o convite. Tente novamente.",
+  "erro=ja_entrou": "Essa pessoa já entrou no painel, então não precisa de novo convite.",
   "erro=outra": "Esse e-mail já está vinculado a outra imobiliária. Cada usuário pertence a uma só.",
 };
 
@@ -80,7 +81,7 @@ export default async function Imobiliaria({ params, searchParams }: { params: Pr
         <label>CRECI<input className="campo" name="creci" maxLength={30} placeholder="Ex.: 12345-F" /></label>
         <div style={{ alignSelf: "end" }}><BotaoEnviar enviando="Cadastrando…">Cadastrar usuário</BotaoEnviar></div>
       </form>
-      <p className="meta">A pessoa recebe um e-mail para criar a senha.</p>
+      <p className="meta">A pessoa recebe um e-mail para criar a senha. Se não chegar, abra o usuário e gere um link de acesso para mandar a ela.</p>
       {equipe.length ? (
         <table className="tabela cartoes">
           <thead><tr><th>Nome</th><th>Telefone</th><th>CRECI</th><th>Perfil</th><th>Situação</th><th></th></tr></thead>
@@ -96,7 +97,7 @@ export default async function Imobiliaria({ params, searchParams }: { params: Pr
                 <td data-rotulo="Perfil">{papelLabel[m.papel] ?? m.papel}</td>
                 <td data-rotulo="Situação">
                   <span className={`selo ${m.ativo ? "selo-publicado" : "selo-arquivado"}`}>{m.ativo ? "Ativo" : "Inativo"}</span>
-                  {m.convite_pendente && <><br /><span className="meta">Convite pendente</span></>}
+                  {m.convite_pendente && <><br /><Link href={`/admin/plataforma/${t.id}/usuario/${m.user_id}`} className="meta">Convite pendente · enviar acesso</Link></>}
                 </td>
                 <td className="sem-rotulo">
                   <Link href={`/admin/plataforma/${t.id}/usuario/${m.user_id}`} className="meta">Editar</Link>

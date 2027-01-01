@@ -5,14 +5,15 @@ import { exigirPlataforma } from "@/lib/admin";
 import Aviso from "@/lib/Aviso";
 import BotaoEnviar from "@/lib/BotaoEnviar";
 import { serviceClient } from "@/lib/supabase/admin";
-import { atualizarUsuario } from "../../../actions";
+import LinkDeAcesso from "@/lib/LinkDeAcesso";
+import { atualizarUsuario, linkDeAcesso, reenviarAcesso } from "../../../actions";
 import type { Membro } from "../../page";
 
 export const metadata: Metadata = { title: "Editar usuário" };
 
-export default async function EditarUsuario({ params, searchParams }: { params: Promise<{ id: string; uid: string }>; searchParams: Promise<{ erro?: string }> }) {
+export default async function EditarUsuario({ params, searchParams }: { params: Promise<{ id: string; uid: string }>; searchParams: Promise<{ erro?: string; ok?: string }> }) {
   const { id, uid } = await params;
-  const { erro } = await searchParams;
+  const { erro, ok } = await searchParams;
   await exigirPlataforma();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const svc = serviceClient();
@@ -28,7 +29,8 @@ export default async function EditarUsuario({ params, searchParams }: { params: 
       <Link href={`/admin/plataforma/${t.id}`} className="voltar">← {t.nome}</Link>
       <h1 style={{ margin: "12px 0 4px" }}>{m.nome || m.email}</h1>
       <p className="meta" style={{ marginTop: 0 }}>{m.email}</p>
-      {erro && <Aviso tipo="erro">Não foi possível salvar. Tente novamente.</Aviso>}
+      {erro && <Aviso tipo="erro">{erro === "reenviar" ? "O e-mail não pôde ser enviado. Use o link de acesso abaixo e mande para a pessoa." : "Não foi possível salvar. Tente novamente."}</Aviso>}
+      {ok === "reenviado" && <Aviso tipo="ok">E-mail reenviado. Se não chegar em alguns minutos (confira o spam), use o link de acesso abaixo.</Aviso>}
       <form action={atualizarUsuario} className="form-imovel">
         <input type="hidden" name="id" value={t.id} />
         <input type="hidden" name="user_id" value={m.user_id} />
@@ -50,6 +52,18 @@ export default async function EditarUsuario({ params, searchParams }: { params: 
         </label>
         <div className="full"><BotaoEnviar>Salvar</BotaoEnviar></div>
       </form>
+      {m.convite_pendente && (
+        <>
+          <h2 className="subtitulo">Primeiro acesso</h2>
+          <p className="ajuda">Essa pessoa ainda não entrou no painel. Se o e-mail de convite não chegou, gere um link e mande para ela, por WhatsApp por exemplo. Ao abrir, ela cria a senha.</p>
+          <LinkDeAcesso acao={linkDeAcesso} id={t.id} userId={m.user_id} />
+          <form action={reenviarAcesso} style={{ marginTop: 16 }}>
+            <input type="hidden" name="id" value={t.id} />
+            <input type="hidden" name="user_id" value={m.user_id} />
+            <BotaoEnviar className="btn btn-sec" enviando="Enviando…">Reenviar e-mail de convite</BotaoEnviar>
+          </form>
+        </>
+      )}
     </>
   );
 }

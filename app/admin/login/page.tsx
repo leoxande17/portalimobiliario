@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import Aviso from "@/lib/Aviso";
 import BotaoEnviar from "@/lib/BotaoEnviar";
+import EncaminharLinkEmail from "@/lib/EncaminharLinkEmail";
 import { entrar, sair } from "./actions";
 
 export const metadata: Metadata = { title: "Entrar no painel", robots: { index: false } };
@@ -18,6 +19,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   const { erro, saiu } = await searchParams;
   return (
     <main className="wrap" style={{ maxWidth: 400, padding: "72px 20px" }}>
+      <EncaminharLinkEmail />
       <h1 style={{ marginBottom: 4 }}>Entrar no painel</h1>
       <p className="meta" style={{ marginTop: 0 }}>Acesso das imobiliárias para cadastrar imóveis e ver contatos.</p>
       {erro && msgs[erro] && <Aviso tipo="erro">{msgs[erro]}</Aviso>}
