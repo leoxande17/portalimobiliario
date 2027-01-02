@@ -344,8 +344,10 @@ def _():
     r = adm.enviar("/admin/perfis", "Permissão", {}, tirar=("corretor:imoveis_publicar",))
     assert "ok=" in r.headers.get("location", ""), f"salvar perfis: {r.status_code} {r.headers.get('location')}"
     assert "salvas" in adm.texto(r.headers["location"]).lower(), "sem aviso de salvo"
-    op = BeautifulSoup(c1.get("/admin/imoveis/novo").text, "html.parser").find("option", {"value": "publicado"})
-    assert op is not None and op.get("disabled") is not None, "corretor ainda pode escolher Publicado"
+    tela = BeautifulSoup(c1.get("/admin/imoveis/novo").text, "html.parser")
+    assert not tela.find("button", {"value": "publicar"}) and "Seu perfil não publica" in tela.get_text(" "), "corretor ainda vê o botão Publicar"
+    r = c2.enviar(f"/admin/imoveis/{P2}", "Título", {"acao": "publicar"})
+    assert "erro=permissao" in r.headers.get("location", ""), f"botão publicar sem permissão: {r.headers.get('location')}"
     r = c2.enviar(f"/admin/imoveis/{P2}", "Título", {"status": "publicado"})
     assert "erro=permissao" in r.headers.get("location", ""), f"publicar sem permissão: {r.headers.get('location')}"
     assert sql(f"select status from properties where id='{P2}'") == "rascunho", "publicou sem permissão"
@@ -494,6 +496,59 @@ def _():
     oferecidas = [i["value"] for i in site("/").select("details.filtro-comodidades input[name=comodidade]")]
     assert oferecidas == ["varanda", "piscina", "elevador"], f"oferece {oferecidas}"
     assert site("/?comodidade=invasao").select_one(".resumo") is not None, "chave desconhecida quebrou a página"
+
+
+# --- publicar, CEP e mapa ---
+@caso("publicar: botões publicam, salvam sem mudar a situação e arquivam; rascunho mostra 'Publicar agora'")
+def _():
+    sql(f"update properties set status='rascunho' where id='{P2}'")
+    tela = BeautifulSoup(c2.get(f"/admin/imoveis/{P2}").text, "html.parser")
+    assert tela.find("button", {"value": "publicar"}) and "Publicar agora" in tela.get_text(" "), "rascunho sem botão de publicar"
+    assert not tela.find("select", {"name": "status"}), "voltou o seletor de situação"
+    padrao = tela.select_one("form.form-imovel button")
+    assert padrao and padrao.get("value") == "rascunho", f"Enter publicaria: primeiro botão é {padrao and padrao.get('value')}"
+    r = c2.enviar(f"/admin/imoveis/{P2}", "Salvar imóvel", {"acao": "publicar"})
+    assert "situacao=publicado" in r.headers.get("location", ""), r.headers.get("location")
+    assert sql(f"select status from properties where id='{P2}'") == "publicado"
+    assert "já aparece no site" in c2.texto(r.headers["location"]), "sem aviso de publicado"
+    c2.enviar(f"/admin/imoveis/{P2}", "Salvar imóvel", {"acao": "salvar", "titulo": "Publicado e editado"})
+    assert sql(f"select status||'|'||titulo from properties where id='{P2}'") == "publicado|Publicado e editado", "salvar mudou a situação"
+    c2.enviar(f"/admin/imoveis/{P2}", "Salvar imóvel", {"acao": "arquivar"})
+    assert sql(f"select status from properties where id='{P2}'") == "arquivado"
+    r = c2.enviar(f"/admin/imoveis/{P2}", "Publicar agora", {"acao": "publicar"})
+    assert "situacao=publicado" in r.headers.get("location", "") and sql(f"select status||'|'||titulo from properties where id='{P2}'") == "publicado|Publicado e editado", \
+        "Publicar agora mexeu em outros campos ou não publicou"
+    r = plat.enviar("/admin/imoveis/novo", "Salvar imóvel", {"titulo": "Novo publicado QA", "preco": "1", "acao": "publicar"})
+    assert sql("select status from properties where titulo='Novo publicado QA'") == "publicado", "organizador não publicou pelo botão"
+    sql(f"update properties set status='rascunho', titulo='Rascunho do Corretor Dois' where id='{P2}'")
+
+
+@caso("mapa/CEP: grava CEP só com dígitos, ponto e modo; recusa coordenada inválida; banco barra lixo")
+def _():
+    r = c1.enviar(f"/admin/imoveis/{P1}", "Salvar imóvel", {"cep": "86010-001", "endereco": "Rua Sergipe, 500, ", "mapa": "exato", "lat": "-23.3105", "lng": "-51.1628"})
+    assert "ok=1" in r.headers.get("location", ""), r.headers.get("location")
+    assert sql(f"select cep||'|'||endereco||'|'||mapa||'|'||lat||'|'||lng from properties where id='{P1}'") == "86010001|Rua Sergipe, 500|exato|-23.3105|-51.1628"
+    html = BeautifulSoup(c1.get(f"/admin/imoveis/{P1}").text, "html.parser")
+    assert html.select_one("input[name=cep]")["value"] == "86010-001", "CEP sem máscara na tela"
+    assert html.select_one("input[name=mapa][value=exato]").has_attr("checked") and html.select_one("input[name=lat]")["value"].startswith("-23.31")
+    c1.enviar(f"/admin/imoveis/{P1}", "Salvar imóvel", {"mapa": "hackeado", "lat": "999", "lng": "-51.1"})
+    assert sql(f"select mapa||'|'||coalesce(lat::text,'nulo') from properties where id='{P1}'") == "oculto|nulo", "aceitou modo ou ponto inválido"
+    assert "properties_mapa_check" in como(ADM, f"update properties set mapa='x' where id='{P1}';")[1]
+    assert "properties_coordenadas_check" in como(ADM, f"update properties set lat=10, lng=null where id='{P1}';")[1]
+
+
+@caso("público: mapa exato tem marcador e 'Como chegar'; aproximado esconde rua e marcador; oculto não mostra")
+def _():
+    slug = sql(f"select slug from properties where id='{P1}'")
+    sql(f"update properties set status='publicado', endereco='Rua Sergipe, 500', mapa='exato', lat=-23.3105, lng=-51.1628 where id='{P1}'")
+    html = site(f"/imovel/{slug}"); fr = html.select_one(".mapa-anuncio iframe")
+    assert fr and "marker=-23.310500,-51.162800" in fr["src"] and "Como chegar" in html.get_text(" "), "mapa exato incompleto"
+    assert "Rua Sergipe, 500" in html.get_text(" ")
+    sql(f"update properties set mapa='aproximado' where id='{P1}'")
+    html = site(f"/imovel/{slug}"); fr = html.select_one(".mapa-anuncio iframe"); t = html.get_text(" ")
+    assert fr and "marker=" not in fr["src"] and "-23.3105" not in str(html) and "Rua Sergipe" not in t, "região aproximada revela o ponto ou a rua"
+    sql(f"update properties set mapa='oculto' where id='{P1}'")
+    assert not site(f"/imovel/{slug}").select_one(".mapa-anuncio"), "mapa oculto aparece"
 
 
 for s, n, d in res: print(f"{s:5} {n}" + (f"  -> {d}" if d else ""))

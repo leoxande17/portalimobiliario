@@ -10,6 +10,7 @@ import { baseUrl } from "@/lib/site";
 import JsonLd from "@/lib/JsonLd";
 import FormContato from "./FormContato";
 import Carrossel from "./Carrossel";
+import { mapaEmbutido } from "@/lib/mapa";
 
 type P = { params: Promise<{ host: string; slug: string }> };
 
@@ -54,10 +55,13 @@ export default async function Imovel({ params }: P) {
   const custos = custosTexto(imovel);
   const comodidades = agruparComodidades(imovel.comodidades);
 
+  const temPonto = typeof imovel.lat === "number" && typeof imovel.lng === "number";
+  const mapa = temPonto && (imovel.mapa === "exato" || imovel.mapa === "aproximado") ? mapaEmbutido(imovel.lat, imovel.lng, imovel.mapa) : null;
+
   const tipoSchema = imovel.tipo === "apartamento" ? "Apartment" : imovel.tipo === "casa" ? "House" : "Place";
   const endereco = {
     "@type": "PostalAddress", addressCountry: "BR",
-    ...(imovel.endereco && { streetAddress: imovel.endereco }),
+    ...(imovel.endereco && imovel.mapa !== "aproximado" && { streetAddress: imovel.endereco }),
     ...(imovel.bairro && { addressLocality: imovel.bairro }),
     ...(imovel.cidade && { addressRegion: `${imovel.cidade}${imovel.uf ? ` - ${imovel.uf}` : ""}` }),
     ...(imovel.cep && { postalCode: imovel.cep }),
@@ -73,6 +77,7 @@ export default async function Imovel({ params }: P) {
         offers: { "@type": "Offer", price: imovel.preco, priceCurrency: "BRL", availability: "https://schema.org/InStock", url },
         about: {
           "@type": tipoSchema, address: endereco,
+          ...(mapa && imovel.mapa === "exato" && { geo: { "@type": "GeoCoordinates", latitude: imovel.lat, longitude: imovel.lng } }),
           ...(tipoSchema !== "Place" && {
             ...(imovel.quartos != null && { numberOfBedrooms: imovel.quartos }),
             ...(imovel.banheiros != null && { numberOfBathroomsTotal: imovel.banheiros }),
@@ -107,7 +112,19 @@ export default async function Imovel({ params }: P) {
           </section>
         )}
         {imovel.descricao && <><h2 style={{ fontSize: "1.1rem" }}>Sobre o imóvel</h2><p style={{ whiteSpace: "pre-line" }}>{imovel.descricao}</p></>}
-        {imovel.endereco && <p className="meta">Endereço: {[imovel.endereco, imovel.bairro, imovel.cidade].filter(Boolean).join(", ")}</p>}
+        {imovel.endereco && imovel.mapa !== "aproximado" && <p className="meta">Endereço: {[imovel.endereco, imovel.bairro, imovel.cidade].filter(Boolean).join(", ")}</p>}
+        {mapa && (
+          <section className="mapa-anuncio" aria-labelledby="titulo-mapa">
+            <h2 id="titulo-mapa">Localização</h2>
+            <iframe src={mapa.embed} title={imovel.mapa === "exato" ? "Mapa com a localização do imóvel" : "Mapa com a região aproximada do imóvel"}
+              loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
+            <p className="meta">
+              {imovel.mapa === "aproximado" && "Região aproximada; o endereço exato é informado pela imobiliária. "}
+              <a href={mapa.ampliar} target="_blank" rel="noopener noreferrer">Ver mapa maior</a>
+              {mapa.rotas && <> · <a href={mapa.rotas} target="_blank" rel="noopener noreferrer">Como chegar</a></>}
+            </p>
+          </section>
+        )}
       </div>
       <aside className="lead" style={{ marginTop: 24 }}>
         <div className="preco" style={{ fontSize: "1.6rem" }}>{brl(imovel.preco)}{imovel.finalidade === "locacao" && "/mês"}</div>

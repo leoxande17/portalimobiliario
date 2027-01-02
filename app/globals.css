@@ -159,3 +159,19 @@ footer.rodape a { color: var(--texto); }
 .filtro-comodidades summary::after { content: "▾"; margin-left: 8px; color: var(--suave); }
 .filtro-comodidades[open] summary::after { content: "▴"; }
 .comodidades li::before { content: "✓" / ""; }
+/* Publicar, CEP e mapa */
+.botao-padrao { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; padding: 0; opacity: 0; pointer-events: none; }
+.acoes-imovel { display: grid; gap: 10px; padding-top: 8px; border-top: 1px solid var(--linha); }
+.acoes-imovel .botoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.situacao-atual { margin: 0; color: var(--texto); }
+.aviso-publicar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; background: #fff8e6; border-color: #f0d9a0; color: #5c4200; }
+.ajuda-erro { color: #a32; }
+.mapa-form .opcoes { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.mapa-barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.mapa-caixa { position: relative; overflow: hidden; border: 1px solid var(--linha); border-radius: 8px; background: #e8e6df; touch-action: none; cursor: crosshair; user-select: none; }
+.mapa-caixa:focus-visible { outline: 3px solid var(--cor); outline-offset: 2px; }
+.mapa-caixa img { position: absolute; width: 256px; height: 256px; max-width: none; pointer-events: none; }
+.mapa-pino { position: absolute; width: 22px; height: 22px; margin: -22px 0 0 -11px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--cor); border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); pointer-events: none; }
+.mapa-creditos { position: absolute; right: 0; bottom: 0; padding: 2px 6px; font-size: .75rem; background: rgba(255,255,255,.85); cursor: auto; }
+.mapa-anuncio iframe { width: 100%; height: 320px; border: 1px solid var(--linha); border-radius: 8px; display: block; }
+.mapa-anuncio h2 { font-size: 1.1rem; }

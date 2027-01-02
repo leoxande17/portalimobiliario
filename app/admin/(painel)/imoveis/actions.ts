@@ -4,6 +4,21 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getContext } from "@/lib/admin";
 import { limparComodidades } from "@/lib/comodidades";
+import { coordenada, localizar, mapaValido, soDigitos } from "@/lib/mapa";
+
+const SITUACOES = ["rascunho", "publicado", "arquivado"] as const;
+type Situacao = (typeof SITUACOES)[number];
+const porAcao: Record<string, Situacao> = { publicar: "publicado", rascunho: "rascunho", arquivar: "arquivado" };
+
+// Botões do formulário (acao) decidem a situação; "salvar" mantém a atual.
+// O campo antigo "status" continua aceito para quem envia sem os botões.
+function situacaoPedida(formData: FormData): Situacao | null {
+  const acao = String(formData.get("acao") ?? "");
+  if (porAcao[acao]) return porAcao[acao];
+  if (acao === "salvar") return null;
+  const s = String(formData.get("status") ?? "");
+  return (SITUACOES as readonly string[]).includes(s) ? (s as Situacao) : null;
+}
 
 const slugify = (s: string) =>
   s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60);
@@ -17,15 +32,30 @@ export async function salvarImovel(formData: FormData) {
   const dados: Record<string, unknown> = {
     titulo: str("titulo") ?? "Sem título",
     descricao: str("descricao"),
-    finalidade: str("finalidade"), tipo: str("tipo"), status: str("status"),
+    finalidade: str("finalidade"), tipo: str("tipo"),
     preco: num("preco") ?? 0, condominio: num("condominio"), iptu: num("iptu"),
     iptu_periodo: str("iptu_periodo") === "mensal" ? "mensal" : "anual",
     comodidades: limparComodidades(formData.getAll("comodidades")),
     quartos: num("quartos"), banheiros: num("banheiros"), vagas: num("vagas"), area_m2: num("area_m2"),
-    cep: str("cep"), endereco: str("endereco"), bairro: str("bairro"), cidade: str("cidade"),
+    cep: soDigitos(str("cep")) || null, endereco: str("endereco")?.replace(/[\s,]+$/, "") || null, bairro: str("bairro"), cidade: str("cidade"),
     uf: str("uf")?.toUpperCase().slice(0, 2) ?? null,
     updated_at: new Date().toISOString(),
   };
+  const situacao = situacaoPedida(formData);
+  if (situacao) dados.status = situacao;
+  else if (!id) dados.status = "rascunho";
+
+  // Mapa: o painel manda o ponto (lat/lng); sem ele, tenta localizar pelo endereço aqui
+  if (formData.has("mapa")) {
+    dados.mapa = mapaValido(formData.get("mapa"));
+    let lat = coordenada(formData.get("lat"), 90), lng = coordenada(formData.get("lng"), 180);
+    if (lat == null || lng == null) { lat = null; lng = null; }
+    if (dados.mapa !== "oculto" && lat == null && (dados.endereco || dados.cidade)) {
+      const p = await localizar(dados as Record<string, string | null>, { "User-Agent": "PortalImobiliario/1.0 (+https://www.imobtech.site)" });
+      if (p) { lat = p.lat; lng = p.lng; }
+    }
+    dados.lat = lat; dados.lng = lng;
+  }
   // Quem pode atribuir escolhe o corretor responsável; os demais ficam responsáveis pelo que cadastram.
   // O banco confere as duas coisas (política e gatilho da migração 0008).
   if (pode("imoveis_atribuir") && formData.has("responsavel_id")) dados.responsavel_id = str("responsavel_id");
@@ -46,7 +76,21 @@ export async function salvarImovel(formData: FormData) {
     propId = data!.id;
   }
   revalidatePath("/admin");
-  redirect(`/admin/imoveis/${propId}?ok=1`);
+  redirect(`/admin/imoveis/${propId}?ok=1${situacao ? `&situacao=${situacao}` : ""}`);
+}
+
+// Botão do topo da tela do imóvel: muda só a situação, sem mexer no resto
+export async function mudarSituacao(formData: FormData) {
+  const { supabase, tenant } = await getContext();
+  const id = String(formData.get("id") ?? "");
+  const situacao = porAcao[String(formData.get("acao") ?? "")];
+  if (!situacao) redirect(`/admin/imoveis/${id}`);
+  const { data, error } = await supabase.from("properties").update({ status: situacao, updated_at: new Date().toISOString() })
+    .eq("id", id).eq("tenant_id", tenant.id).select("id");
+  if (error) redirect(`/admin/imoveis/${id}?erro=${error.code === "42501" ? "permissao" : "salvar"}`);
+  if (!data?.length) redirect("/admin?erro=permissao");
+  revalidatePath("/admin");
+  redirect(`/admin/imoveis/${id}?ok=1&situacao=${situacao}`);
 }
 
 // Chamada pelo navegador depois do upload direto para o Storage

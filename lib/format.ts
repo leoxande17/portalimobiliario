@@ -4,6 +4,13 @@ export const brl = (v: number) =>
 export const finalidadeLabel = { venda: "Venda", locacao: "Locação" } as const;
 export const tipoLabel = { apartamento: "Apartamento", casa: "Casa", terreno: "Terreno", comercial: "Comercial", rural: "Rural" } as const;
 export const statusLabel = { rascunho: "Rascunho", publicado: "Publicado", arquivado: "Arquivado" } as const;
+export const mapaLabel = { oculto: "Não mostrar mapa", exato: "Mostrar o ponto exato", aproximado: "Mostrar só a região (esconde rua e número)" } as const;
+
+// "86010001" -> "86010-001"; devolve o que veio se não tiver 8 dígitos
+export const cepFormatado = (cep: string | null | undefined) => {
+  const d = (cep ?? "").replace(/\D/g, "");
+  return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : (cep ?? "");
+};
 
 export const rotulo = (mapa: Record<string, string>, v: string | null | undefined) => (v ? mapa[v] ?? v : "");
 

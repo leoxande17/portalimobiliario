@@ -4,7 +4,8 @@ import type { Metadata } from "next";
 import { getContext } from "@/lib/admin";
 import Aviso from "@/lib/Aviso";
 import FormImovel from "../FormImovel";
-import { excluirImovel } from "../actions";
+import { excluirImovel, mudarSituacao } from "../actions";
+import BotaoEnviar from "@/lib/BotaoEnviar";
 import BotaoConfirmar from "@/lib/BotaoConfirmar";
 import { baseUrl } from "@/lib/site";
 import { rotulo, statusLabel } from "@/lib/format";
@@ -14,9 +15,9 @@ import { opcoesEquipe } from "@/lib/equipe";
 
 export const metadata: Metadata = { title: "Editar imóvel" };
 
-export default async function Editar({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; erro?: string }> }) {
+export default async function Editar({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string; erro?: string; situacao?: string }> }) {
   const { id } = await params;
-  const { ok, erro } = await searchParams;
+  const { ok, erro, situacao } = await searchParams;
   const ctx = await getContext();
   const { supabase, tenant, user, pode } = ctx;
   // Imóveis publicados de colegas aparecem para todos no site, mas só abrem aqui para quem pode editá-los
@@ -35,7 +36,21 @@ export default async function Editar({ params, searchParams }: { params: Promise
         <h1>{imovel.titulo} <span className={`selo selo-${imovel.status}`} style={{ verticalAlign: "middle" }}>{rotulo(statusLabel, imovel.status)}</span></h1>
         {anuncio && <a href={anuncio} target="_blank" rel="noopener noreferrer" className="btn btn-sec">Ver anúncio no site</a>}
       </div>
-      {ok && <Aviso tipo="ok">Imóvel salvo.{imovel.status !== "publicado" && " Ele só aparece no site quando a situação for Publicado."}</Aviso>}
+      {ok && (
+        <Aviso tipo="ok">
+          {situacao === "publicado" && imovel.status === "publicado"
+            ? <>Imóvel publicado: ele já aparece no site.{anuncio && <> <a href={anuncio} target="_blank" rel="noopener noreferrer">Ver anúncio</a></>}</>
+            : situacao === "arquivado" ? "Imóvel arquivado: ele saiu do site, e você pode publicar de novo quando quiser."
+            : imovel.status === "publicado" ? "Imóvel salvo. As mudanças já aparecem no site." : "Imóvel salvo como rascunho. Ele só aparece no site depois de publicar."}
+        </Aviso>
+      )}
+      {!ok && imovel.status !== "publicado" && pode("imoveis_publicar") && (
+        <form action={mudarSituacao} className="aviso aviso-publicar">
+          <input type="hidden" name="id" value={imovel.id} />
+          <span>{imovel.status === "arquivado" ? "Este imóvel está arquivado e não aparece no site." : "Este imóvel é um rascunho e ainda não aparece no site."}</span>
+          <BotaoEnviar name="acao" value="publicar" className="btn btn-peq" enviando="Publicando…">Publicar agora</BotaoEnviar>
+        </form>
+      )}
       {erro && <Aviso tipo="erro">{erro === "permissao" ? "Seu perfil não permite essa ação (por exemplo, publicar ou excluir). Fale com o administrador da imobiliária." : "Não foi possível salvar. Confira os valores informados (por exemplo, números muito grandes)."}</Aviso>}
       <FormImovel key={imovel.updated_at} imovel={imovel} equipe={equipe} podePublicar={pode("imoveis_publicar")} />
 

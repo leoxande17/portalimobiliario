@@ -108,9 +108,10 @@ with sync_playwright() as p:
     @caso("imóvel: cadastrar")
     def _():
         pg.goto(ADMIN + "/admin/imoveis/novo"); pg.fill("input[name=titulo]", "Sala QA"); pg.select_option("select[name=tipo]", "comercial")
-        pg.select_option("select[name=status]", "publicado"); pg.fill("input[name=preco]", "250000.50"); pg.fill("input[name=bairro]", "Centro")
-        pg.get_by_role("button", name="Salvar imóvel").click(); pg.wait_for_url(re.compile(r"/imoveis/[0-9a-f-]{36}")); estado["url"] = pg.url.split("?")[0]
-        tem(pg, "salvo")
+        pg.fill("input[name=preco]", "250000.50"); pg.fill("input[name=bairro]", "Centro")
+        assert pg.locator("select[name=status]").count() == 0, "voltou o seletor escondido de situação"
+        pg.get_by_role("button", name="Publicar no site").click(); pg.wait_for_url(re.compile(r"/imoveis/[0-9a-f-]{36}")); estado["url"] = pg.url.split("?")[0]
+        tem(pg, "publicado"); assert sql("select status from properties where titulo='Sala QA'") == "publicado"
     @caso("imóvel: condomínio aparece e some conforme o tipo e 'Condomínio fechado'; comodidades gravam")
     def _():
         pg.goto(estado["url"]); cond = pg.locator("input[name=condominio]")
@@ -124,6 +125,28 @@ with sync_playwright() as p:
         assert sql("select comodidades::text||condominio||iptu_periodo from properties where titulo='Sala QA'") == "{piscina,elevador}520.00mensal", "não gravou"
         assert pg.get_by_label("Piscina", exact=True).is_checked(), "tela não mostra a comodidade salva"
         sql("update properties set tipo='comercial', comodidades='{}' where titulo='Sala QA'")
+    @caso("imóvel: CEP preenche rua, bairro, cidade e UF; mapa localiza e grava o ponto")
+    def _():
+        def via(route):
+            route.fulfill(json={"cep": "86010-001", "logradouro": "Rua Sergipe", "bairro": "Centro", "localidade": "Londrina", "uf": "PR"})
+        pg.route("https://viacep.com.br/**", via)
+        pg.route("https://nominatim.openstreetmap.org/**", lambda r: r.fulfill(json=[{"lat": "-23.3105", "lon": "-51.1628"}]))
+        pg.route("https://tile.openstreetmap.org/**", lambda r: r.fulfill(status=204))
+        try:
+            pg.goto(estado["url"]); pg.get_by_label("Mostrar o ponto exato").check()
+            pg.fill("input[name=endereco]", ""); pg.fill("input[name=cep]", "86010001")
+            pg.wait_for_function("document.querySelector('input[name=cidade]').value === 'Londrina'", timeout=5000)
+            assert pg.locator("input[name=cep]").input_value() == "86010-001", "CEP sem máscara"
+            assert pg.locator("input[name=endereco]").input_value().startswith("Rua Sergipe"), "rua não veio"
+            assert pg.locator("input[name=uf]").input_value() == "PR" and pg.locator("input[name=bairro]").input_value() == "Centro"
+            pg.wait_for_function("document.querySelector('input[name=lat]').value !== ''", timeout=5000)
+            pg.locator("input[name=endereco]").fill("Rua Sergipe, 500")
+            pg.get_by_role("button", name="Salvar imóvel").click(); espera(pg); time.sleep(1)
+            assert sql("select cep||'|'||endereco||'|'||mapa||'|'||round(lat::numeric,3) from properties where titulo='Sala QA'") == "86010001|Rua Sergipe, 500|exato|-23.311", "não gravou CEP/mapa"
+            pg.goto(SITE + "/imovel/" + sql("select slug from properties where titulo='Sala QA'"))
+            assert "marker=" in (pg.locator(".mapa-anuncio iframe").get_attribute("src") or ""), "anúncio sem mapa com marcador"
+        finally:
+            pg.unroute("https://viacep.com.br/**"); pg.unroute("https://nominatim.openstreetmap.org/**"); pg.unroute("https://tile.openstreetmap.org/**")
     @caso("público: filtro de comodidades no celular abre e não cria rolagem lateral")
     def _():
         pg.set_viewport_size({"width": 375, "height": 800}); pg.goto(SITE)
