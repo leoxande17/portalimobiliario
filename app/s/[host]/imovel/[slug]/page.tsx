@@ -116,8 +116,17 @@ export default async function Imovel({ params }: P) {
         {mapa && (
           <section className="mapa-anuncio" aria-labelledby="titulo-mapa">
             <h2 id="titulo-mapa">Localização</h2>
-            <iframe src={mapa.embed} title={imovel.mapa === "exato" ? "Mapa com a localização do imóvel" : "Mapa com a região aproximada do imóvel"}
-              loading="lazy" referrerPolicy="strict-origin-when-cross-origin" />
+            <div className="mapa-estatico" role="img"
+              aria-label={imovel.mapa === "exato" ? "Mapa com a localização do imóvel" : "Mapa com a região aproximada do imóvel"}>
+              {mapa.quadros.map((q) => (
+                <img key={q.src} src={q.src} alt="" width={256} height={256} loading="lazy" decoding="async"
+                  style={{ left: `calc(50% + ${q.dx}px)`, top: `calc(50% + ${q.dy}px)` }} />
+              ))}
+              {mapa.raio > 0
+                ? <span className="mapa-regiao" style={{ width: mapa.raio * 2, height: mapa.raio * 2 }} />
+                : <span className="mapa-pino" style={{ left: "50%", top: "50%" }} />}
+              <a className="mapa-creditos" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
+            </div>
             <p className="meta">
               {imovel.mapa === "aproximado" && "Região aproximada; o endereço exato é informado pela imobiliária. "}
               <a href={mapa.ampliar} target="_blank" rel="noopener noreferrer">Ver mapa maior</a>

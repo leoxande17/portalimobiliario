@@ -144,7 +144,7 @@ with sync_playwright() as p:
             pg.get_by_role("button", name="Salvar imóvel").click(); espera(pg); time.sleep(1)
             assert sql("select cep||'|'||endereco||'|'||mapa||'|'||round(lat::numeric,3) from properties where titulo='Sala QA'") == "86010001|Rua Sergipe, 500|exato|-23.311", "não gravou CEP/mapa"
             pg.goto(SITE + "/imovel/" + sql("select slug from properties where titulo='Sala QA'"))
-            assert "marker=" in (pg.locator(".mapa-anuncio iframe").get_attribute("src") or ""), "anúncio sem mapa com marcador"
+            assert pg.locator(".mapa-estatico .mapa-pino").count() == 1, "anúncio sem mapa com marcador"
         finally:
             pg.unroute("https://viacep.com.br/**"); pg.unroute("https://nominatim.openstreetmap.org/**"); pg.unroute("https://tile.openstreetmap.org/**")
     @caso("público: filtro de comodidades no celular abre e não cria rolagem lateral")

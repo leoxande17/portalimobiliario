@@ -80,14 +80,27 @@ export function coordenada(v: unknown, limite: number) {
 export const arredondar = (n: number) => Math.round(n * 100) / 100;
 
 // Mapa embutido do OpenStreetMap (zoom, arrastar e créditos já vêm nele)
+/** Mapa do anúncio feito só de quadros PNG do OpenStreetMap (sem WebGL nem script):
+ * o centro fica no meio da caixa e cada quadro traz seu deslocamento em px a partir dele. */
 export function mapaEmbutido(lat: number, lng: number, modo: Exclude<Mapa, "oculto">) {
   const exato = modo === "exato";
   const [cLat, cLng] = exato ? [lat, lng] : [arredondar(lat), arredondar(lng)];
-  const dLat = exato ? 0.004 : 0.014, dLng = exato ? 0.006 : 0.02;
-  const bbox = [cLng - dLng, cLat - dLat, cLng + dLng, cLat + dLat].map((n) => n.toFixed(5)).join(",");
-  const marcador = exato ? `&marker=${lat.toFixed(6)},${lng.toFixed(6)}` : "";
+  const zoom = exato ? 16 : 14, T = 256, n = 2 ** zoom;
+  const s = Math.sin((cLat * Math.PI) / 180);
+  const x = ((cLng + 180) / 360) * n * T;
+  const y = (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n * T;
+  const tx0 = Math.floor(x / T), ty0 = Math.floor(y / T);
+  const quadros: { src: string; dx: number; dy: number }[] = [];
+  for (let i = -3; i <= 3; i++) for (let j = -1; j <= 1; j++) {
+    const tx = tx0 + i, ty = ty0 + j;
+    if (ty < 0 || ty >= n) continue;
+    quadros.push({ src: `https://tile.openstreetmap.org/${zoom}/${((tx % n) + n) % n}/${ty}.png`, dx: Math.round(tx * T - x), dy: Math.round(ty * T - y) });
+  }
+  // raio da região aproximada (~1,2 km) em px neste zoom
+  const metrosPorPx = (156543.03 * Math.cos((cLat * Math.PI) / 180)) / n;
+  const raio = exato ? 0 : Math.round(1200 / metrosPorPx);
   return {
-    embed: `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik${marcador}`,
+    quadros, raio,
     ampliar: exato
       ? `https://www.openstreetmap.org/?mlat=${lat.toFixed(6)}&mlon=${lng.toFixed(6)}#map=17/${lat.toFixed(6)}/${lng.toFixed(6)}`
       : `https://www.openstreetmap.org/#map=14/${cLat.toFixed(4)}/${cLng.toFixed(4)}`,

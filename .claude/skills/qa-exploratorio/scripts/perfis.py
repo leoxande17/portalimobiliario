@@ -541,12 +541,13 @@ def _():
 def _():
     slug = sql(f"select slug from properties where id='{P1}'")
     sql(f"update properties set status='publicado', endereco='Rua Sergipe, 500', mapa='exato', lat=-23.3105, lng=-51.1628 where id='{P1}'")
-    html = site(f"/imovel/{slug}"); fr = html.select_one(".mapa-anuncio iframe")
-    assert fr and "marker=-23.310500,-51.162800" in fr["src"] and "Como chegar" in html.get_text(" "), "mapa exato incompleto"
+    html = site(f"/imovel/{slug}"); fr = html.select_one(".mapa-estatico")
+    assert fr and fr.select_one(".mapa-pino") and len(fr.select("img")) >= 9 and "tile.openstreetmap.org/16/" in str(fr) \
+        and "mlat=-23.310500" in str(html) and "Como chegar" in html.get_text(" "), "mapa exato incompleto"
     assert "Rua Sergipe, 500" in html.get_text(" ")
     sql(f"update properties set mapa='aproximado' where id='{P1}'")
-    html = site(f"/imovel/{slug}"); fr = html.select_one(".mapa-anuncio iframe"); t = html.get_text(" ")
-    assert fr and "marker=" not in fr["src"] and "-23.3105" not in str(html) and "Rua Sergipe" not in t, "região aproximada revela o ponto ou a rua"
+    html = site(f"/imovel/{slug}"); fr = html.select_one(".mapa-estatico"); t = html.get_text(" ")
+    assert fr and fr.select_one(".mapa-regiao") and not fr.select_one(".mapa-pino") and "-23.3105" not in str(html) and "Rua Sergipe" not in t, "região aproximada revela o ponto ou a rua"
     sql(f"update properties set mapa='oculto' where id='{P1}'")
     assert not site(f"/imovel/{slug}").select_one(".mapa-anuncio"), "mapa oculto aparece"
 
