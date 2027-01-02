@@ -12,8 +12,11 @@ const porAcao: Record<string, Situacao> = { publicar: "publicado", rascunho: "ra
 
 // Botões do formulário (acao) decidem a situação; "salvar" mantém a atual.
 // O campo antigo "status" continua aceito para quem envia sem os botões.
+// O campo oculto "acao" vem primeiro (vazio sem JavaScript); o botão tocado, quando o navegador o manda, vem depois
+const acaoPedida = (formData: FormData) => formData.getAll("acao").map(String).filter(Boolean).pop() ?? "";
+
 function situacaoPedida(formData: FormData): Situacao | null {
-  const acao = String(formData.get("acao") ?? "");
+  const acao = acaoPedida(formData);
   if (porAcao[acao]) return porAcao[acao];
   if (acao === "salvar") return null;
   const s = String(formData.get("status") ?? "");
@@ -83,7 +86,7 @@ export async function salvarImovel(formData: FormData) {
 export async function mudarSituacao(formData: FormData) {
   const { supabase, tenant } = await getContext();
   const id = String(formData.get("id") ?? "");
-  const situacao = porAcao[String(formData.get("acao") ?? "")];
+  const situacao = porAcao[acaoPedida(formData)];
   if (!situacao) redirect(`/admin/imoveis/${id}`);
   const { data, error } = await supabase.from("properties").update({ status: situacao, updated_at: new Date().toISOString() })
     .eq("id", id).eq("tenant_id", tenant.id).select("id");

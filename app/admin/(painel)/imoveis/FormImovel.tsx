@@ -30,7 +30,9 @@ export default function FormImovel({ imovel, equipe, podePublicar = true, respon
     <form action={salvarImovel} className="form-imovel">
       {imovel?.id && <input type="hidden" name="id" value={String(imovel.id)} />}
       {/* Enter num campo usa o primeiro botão do formulário: este só salva, nunca publica nem tira do site */}
-      <button name="acao" value={jaPublicado || situacao === "arquivado" ? "salvar" : "rascunho"} className="botao-padrao" tabIndex={-1} aria-hidden="true">Salvar</button>
+      {/* Campo que os botões preenchem ao serem tocados: é ele que diz ao servidor se é para publicar */}
+      <input type="hidden" name="acao" defaultValue="" />
+      <BotaoEnviar name="acao" value={jaPublicado || situacao === "arquivado" ? "salvar" : "rascunho"} className="botao-padrao" tabIndex={-1} aria-hidden="true">Salvar</BotaoEnviar>
       <label className="full">Título{obrig}<input className="campo" name="titulo" defaultValue={v("titulo")} required maxLength={120} placeholder="Ex.: Apartamento 2 quartos no Centro" /></label>
       <label className="full">Descrição<textarea className="campo" name="descricao" rows={5} defaultValue={v("descricao")} placeholder="Destaques do imóvel, condições, proximidades…" /></label>
       <label>Finalidade{opts("finalidade", finalidadeLabel)}</label>

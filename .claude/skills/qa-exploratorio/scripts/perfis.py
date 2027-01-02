@@ -507,6 +507,8 @@ def _():
     assert not tela.find("select", {"name": "status"}), "voltou o seletor de situação"
     padrao = tela.select_one("form.form-imovel button")
     assert padrao and padrao.get("value") == "rascunho", f"Enter publicaria: primeiro botão é {padrao and padrao.get('value')}"
+    assert tela.select_one('form.form-imovel input[type="hidden"][name="acao"]'), "sem o campo oculto que os botões preenchem"
+    # navegador que não manda o botão tocado: só o campo oculto, já preenchido pelo clique, diz "publicar"
     r = c2.enviar(f"/admin/imoveis/{P2}", "Salvar imóvel", {"acao": "publicar"})
     assert "situacao=publicado" in r.headers.get("location", ""), r.headers.get("location")
     assert sql(f"select status from properties where id='{P2}'") == "publicado"

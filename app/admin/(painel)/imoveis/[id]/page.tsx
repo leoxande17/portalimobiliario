@@ -47,6 +47,7 @@ export default async function Editar({ params, searchParams }: { params: Promise
       {!ok && imovel.status !== "publicado" && pode("imoveis_publicar") && (
         <form action={mudarSituacao} className="aviso aviso-publicar">
           <input type="hidden" name="id" value={imovel.id} />
+          <input type="hidden" name="acao" defaultValue="publicar" />
           <span>{imovel.status === "arquivado" ? "Este imóvel está arquivado e não aparece no site." : "Este imóvel é um rascunho e ainda não aparece no site."}</span>
           <BotaoEnviar name="acao" value="publicar" className="btn btn-peq" enviando="Publicando…">Publicar agora</BotaoEnviar>
         </form>
